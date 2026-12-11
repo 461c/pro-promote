@@ -34,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -95,6 +98,7 @@ private fun Workshop() {
     val history = remember(historyJson) { parseHistory(historyJson) }
     var currentHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BackHandler(enabled = screen == Screen.HISTORY_DETAIL) { screenName = Screen.HISTORY.name }
     val scope = rememberCoroutineScope()
@@ -135,11 +139,21 @@ private fun Workshop() {
         }
     }
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
-    val colorScheme = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
+    val baseColors = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
+    val colorScheme = if (dark) baseColors.copy(surface = Color.Black, background = Color.Black) else baseColors
+    val activity = context as? ComponentActivity
+    SideEffect {
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
+            if (Build.VERSION.SDK_INT >= 29) window.isStatusBarContrastEnforced = false
+        }
+    }
     MaterialTheme(colorScheme = colorScheme) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            AnimatedContent(targetState = screen, modifier = Modifier.weight(1f), transitionSpec = {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            AnimatedContent(targetState = screen, modifier = Modifier.fillMaxSize(), transitionSpec = {
                 if (initialState == Screen.HISTORY && targetState == Screen.HISTORY_DETAIL) {
                     (slideInHorizontally(tween(300)) { it / 3 } + fadeIn(tween(250))) togetherWith
                         (slideOutHorizontally(tween(300)) { -it / 3 } + fadeOut(tween(250)))
@@ -154,7 +168,7 @@ private fun Workshop() {
                 }
             }, label = "卡片切换") { page ->
                 when (page) {
-                    Screen.INPUT -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Screen.INPUT -> Column(Modifier.fillMaxSize().padding(bottom = if (keyboardVisible) 0.dp else 84.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         PageHeading("提示词工坊")
                         Spacer(Modifier.height(20.dp))
                         WritingCard(title = "输入你的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
@@ -194,9 +208,9 @@ private fun Workshop() {
                             }
                         }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
                     }
-                    Screen.RESULT -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Screen.RESULT -> Column(Modifier.fillMaxSize().padding(bottom = if (keyboardVisible) 0.dp else 84.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.weight(.12f))
                         SectionCard("完成", Modifier.fillMaxWidth().weight(1f), expandBody = true) {
                             SelectionContainer { Text(result, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp, modifier = Modifier.verticalScroll(rememberScrollState())) }
@@ -251,11 +265,11 @@ private fun Workshop() {
                             }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
-                        Text("提示词工坊 · 1.6", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Spacer(Modifier.height(8.dp))
+                        Text("提示词工坊 · 1.7", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
                     }
                     Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PageHeading("灵感记录")
+                        PageHeading("记录")
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
@@ -280,17 +294,17 @@ private fun Workshop() {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
                     }
                     Screen.HISTORY_DETAIL -> {
                         val entry = history.firstOrNull { it.id == detailHistoryId }
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { screenName = Screen.HISTORY.name }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回历史记录") }
-                                Text("记录详情", style = MaterialTheme.typography.headlineSmall)
+                                Text("记录详情", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                                if (entry != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.DeleteOutline, "删除记录") }
                             }
                             if (entry == null) Text("找不到这条记录") else {
-                                Text(historyDate(entry.createdAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (entry.legacy) {
                                     Text("这条旧记录只保存了最终结果", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     HistoryTextCard("保存的结果", entry.expanded)
@@ -303,11 +317,22 @@ private fun Workshop() {
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(90.dp))
+                        }
+                        if (confirmDelete && entry != null) {
+                            AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("删除记录？") }, text = { Text("删除后无法恢复这条记录。") },
+                                confirmButton = { TextButton(onClick = {
+                                    saveHistory(history.filterNot { it.id == entry.id })
+                                    if (currentHistoryId == entry.id) currentHistoryId = null
+                                    confirmDelete = false
+                                    screenName = Screen.HISTORY.name
+                                }) { Text("删除") } },
+                                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
                         }
                     }
                 }
             }
-            if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
+            if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
                 Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !busy) { error = null; screenName = workScreenName }
                     FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.HISTORY_DETAIL), !busy) { error = null; screenName = Screen.HISTORY.name }
@@ -315,6 +340,11 @@ private fun Workshop() {
                 }
             }
         }
+    }
+    Column(Modifier.align(Alignment.TopCenter)) {
+        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.surface))
+        Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface, Color.Transparent))))
+    }
     }
     }
 }
@@ -368,7 +398,8 @@ private fun appColors(name: String, dark: Boolean): ColorScheme {
         primary = primary, onPrimary = Color.White, primaryContainer = container, onPrimaryContainer = onContainer,
         secondary = primary, onSecondary = Color.White, secondaryContainer = container, onSecondaryContainer = onContainer,
         tertiary = primary, onTertiary = Color.White, tertiaryContainer = container, onTertiaryContainer = onContainer,
-        surface = Color(0xFFFFFBFF), surfaceContainerLow = Color(0xFFF6F4F6), surfaceContainer = Color(0xFFF0EEF0), surfaceContainerHighest = Color(0xFFE4E2E4))
+        surface = lerp(Color.White, container, .22f), background = lerp(Color.White, container, .22f),
+        surfaceContainerLow = lerp(Color.White, container, .34f), surfaceContainer = lerp(Color.White, container, .43f), surfaceContainerHighest = lerp(Color.White, container, .55f))
 }
 
 @Composable

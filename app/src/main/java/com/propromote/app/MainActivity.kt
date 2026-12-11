@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
@@ -53,6 +54,7 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { Workshop() }
     }
 }
@@ -133,9 +135,15 @@ private fun Workshop() {
     val colorScheme = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
     MaterialTheme(colorScheme = colorScheme) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             AnimatedContent(targetState = screen, modifier = Modifier.weight(1f), transitionSpec = {
-                if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY || targetState == Screen.HISTORY_DETAIL || initialState == Screen.HISTORY_DETAIL) {
+                if (initialState == Screen.HISTORY && targetState == Screen.HISTORY_DETAIL) {
+                    (slideInHorizontally(tween(300)) { it / 3 } + fadeIn(tween(250))) togetherWith
+                        (slideOutHorizontally(tween(300)) { -it / 3 } + fadeOut(tween(250)))
+                } else if (initialState == Screen.HISTORY_DETAIL && targetState == Screen.HISTORY) {
+                    (slideInHorizontally(tween(300)) { -it / 3 } + fadeIn(tween(250))) togetherWith
+                        (slideOutHorizontally(tween(300)) { it / 3 } + fadeOut(tween(250)))
+                } else if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY || targetState == Screen.HISTORY_DETAIL || initialState == Screen.HISTORY_DETAIL) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
                     (slideInHorizontally(tween(320)) { it / 3 } + fadeIn(tween(250))) togetherWith
@@ -149,7 +157,7 @@ private fun Workshop() {
                         WritingCard(title = "输入你的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
                         Spacer(Modifier.height(24.dp))
                         error?.let { ErrorText(it) }
-                        CompleteButton(busy = busy, enabled = input.isNotBlank(), description = "扩充提示词") {
+                        CompleteButton(busy = busy, enabled = input.isNotBlank(), description = "扩充") {
                             val original = input
                             request { b, k, m ->
                                 val expanded = expandAndSplit(b, k, m, original, prefs.getString("extra_json", "{}") ?: "{}")
@@ -174,7 +182,7 @@ private fun Workshop() {
                         error?.let { ErrorText(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         RoundAction("重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; currentHistoryId = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
-                        CompleteButton(busy, instruction.isNotBlank(), "完成修改") {
+                        CompleteButton(busy, instruction.isNotBlank(), "完成") {
                             val chosen = sentences.filterIndexed { i, _ -> i in selected }
                             val source = sentences.joinToString("\n")
                             val change = instruction
@@ -240,7 +248,7 @@ private fun Workshop() {
                             }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
-                        Text("提示词工坊 · 1.5", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("提示词工坊 · 1.6", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(8.dp))
                     }
                     Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -388,7 +396,7 @@ private fun ErrorText(text: String) { Text(text, color = MaterialTheme.colorSche
 @Composable
 private fun CompleteButton(busy: Boolean, enabled: Boolean, description: String, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.size(64.dp)) {
+        FilledIconButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.size(56.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp) else Icon(Icons.Default.Check, description, Modifier.size(30.dp))
         }
         Spacer(Modifier.height(6.dp))

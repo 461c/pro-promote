@@ -1,6 +1,9 @@
 package com.propromote.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -56,10 +63,11 @@ private fun Workshop() {
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var base by rememberSaveable { mutableStateOf(prefs.getString("base", "https://api.openai.com/v1") ?: "") }
     var apiKey by rememberSaveable { mutableStateOf(prefs.getString("key", "") ?: "") }
+    var extraJson by rememberSaveable { mutableStateOf(prefs.getString("extra_json", "{}") ?: "{}") }
     var model by rememberSaveable { mutableStateOf(prefs.getString("model", "") ?: "") }
     var screenName by rememberSaveable { mutableStateOf(Screen.INPUT.name) }
     var workScreenName by rememberSaveable { mutableStateOf(Screen.INPUT.name) }
-    var themeColor by rememberSaveable { mutableStateOf(prefs.getString("theme_color", "紫色") ?: "紫色") }
+    var themeColor by rememberSaveable { mutableStateOf(prefs.getString("theme_color", "系统") ?: "系统") }
     var themeMode by rememberSaveable { mutableStateOf(prefs.getString("theme_mode", "跟随系统") ?: "跟随系统") }
     val screen = Screen.valueOf(screenName)
     var input by rememberSaveable { mutableStateOf("") }
@@ -96,9 +104,11 @@ private fun Workshop() {
         }
     }
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = appColors(themeColor, dark)) {
+    val colorScheme = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
+    MaterialTheme(colorScheme = colorScheme) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().imePadding().padding(bottom = 86.dp)) {
             AnimatedContent(targetState = screen, modifier = Modifier.weight(1f), transitionSpec = {
                 if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY) {
                     EnterTransition.None togetherWith ExitTransition.None
@@ -117,7 +127,7 @@ private fun Workshop() {
                         CompleteButton(busy = busy, enabled = input.isNotBlank(), description = "扩充提示词") {
                             val original = input
                             request { b, k, m ->
-                                val expanded = expandAndSplit(b, k, m, original)
+                                val expanded = expandAndSplit(b, k, m, original, prefs.getString("extra_json", "{}") ?: "{}")
                                 sentencesJson = JSONArray(expanded).toString(); selected = emptySet(); instruction = ""; workScreenName = Screen.EDIT.name; screenName = workScreenName
                             }
                         }
@@ -125,24 +135,27 @@ private fun Workshop() {
                     }
                     Screen.EDIT -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         SectionCard("选择要修改的句子", Modifier.fillMaxWidth()) {
-                            Text("点击句子进行选择，可多选", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("点击选择句子，也可以不选", modifier = Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(12.dp))
                             sentences.forEachIndexed { index, sentence ->
                                 val active = index in selected
                                 Surface(onClick = { selected = if (active) selected - index else selected + index }, shape = RoundedCornerShape(12.dp), color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                    Text(sentence, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                                    Text(sentence, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), style = MaterialTheme.typography.bodyLarge, color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
                         WritingCard("你想怎么修改？", Modifier.fillMaxWidth().heightIn(min = 185.dp), instruction, { instruction = it }, "描述你希望进行的修改…")
                         error?.let { ErrorText(it) }
-                        CompleteButton(busy, selected.isNotEmpty() && instruction.isNotBlank(), "完成修改") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton(onClick = { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }, enabled = !busy, modifier = Modifier.size(64.dp)) { Icon(Icons.Default.DeleteOutline, "清空重新开始") }
+                        CompleteButton(busy, instruction.isNotBlank(), "完成修改") {
                             val chosen = sentences.filterIndexed { i, _ -> i in selected }
                             val source = sentences.joinToString("\n")
                             val change = instruction
                             request { b, k, m ->
-                                result = revise(b, k, m, source, chosen, change); saveHistory(result); workScreenName = Screen.RESULT.name; screenName = workScreenName
+                                val revised = revise(b, k, m, source, chosen, change, prefs.getString("extra_json", "{}") ?: "{}"); sentencesJson = JSONArray(revised).toString(); result = revised.joinToString("\n"); saveHistory(result); workScreenName = Screen.RESULT.name; screenName = workScreenName
                             }
+                        }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -155,13 +168,11 @@ private fun Workshop() {
                         error?.let { ErrorText(it) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
                             RoundAction("复制", Icons.Default.ContentCopy, !busy) { clipboard.setText(AnnotatedString(result)); scope.launch { snackbar.showSnackbar("已复制") } }
-                            RoundAction("继续一轮", Icons.Default.Refresh, !busy) {
-                                val current = result
-                                request { b, k, m ->
-                                    sentencesJson = JSONArray(splitOnly(b, k, m, current)).toString(); selected = emptySet(); instruction = ""; workScreenName = Screen.EDIT.name; screenName = workScreenName
-                                }
+                            RoundAction("继续", Icons.Default.Refresh, !busy) {
+                                if (sentences.joinToString("\n") != result) sentencesJson = JSONArray(localSegments(result)).toString()
+                                selected = emptySet(); instruction = ""; error = null; workScreenName = Screen.EDIT.name; screenName = workScreenName
                             }
-                            RoundAction("清空重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
+                            RoundAction("重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
                         }
                         if (busy) { Spacer(Modifier.height(12.dp)); CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
                         Spacer(Modifier.weight(.12f))
@@ -172,14 +183,11 @@ private fun Workshop() {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 SettingsHeading(Icons.Default.Palette, "外观", "选择喜欢的颜色和显示方式")
                                 Text("主题颜色", style = MaterialTheme.typography.titleSmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    listOf("紫色", "蓝色", "绿色", "橙色").forEach { color ->
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            val swatch = appColors(color, false).primary
-                                            Surface(onClick = { themeColor = color; prefs.edit().putString("theme_color", color).apply() }, shape = CircleShape, color = swatch, modifier = Modifier.size(48.dp)) {
-                                                Box(contentAlignment = Alignment.Center) { if (themeColor == color) Icon(Icons.Default.Check, "已选 $color", tint = Color.White) }
-                                            }
-                                            Text(color, style = MaterialTheme.typography.labelSmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    listOf("系统", "紫色", "蓝色", "绿色", "橙色", "红色", "粉色", "青色", "靛色", "棕色").forEach { color ->
+                                        val swatch = if (color == "系统") { if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(context).primary else appColors("紫色", false).primary } else appColors(color, false).primary
+                                        Surface(onClick = { themeColor = color; prefs.edit().putString("theme_color", color).apply() }, shape = CircleShape, color = swatch, modifier = Modifier.size(46.dp).semantics { contentDescription = if (color == "系统") "跟随系统颜色" else color }) {
+                                            Box(contentAlignment = Alignment.Center) { if (themeColor == color) Icon(Icons.Default.Check, "已选", tint = Color.White) else if (color == "系统") Icon(Icons.Default.Palette, "系统颜色", tint = Color.White) }
                                         }
                                     }
                                 }
@@ -192,19 +200,21 @@ private fun Workshop() {
                         }
                         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SettingsHeading(Icons.Default.Cloud, "模型连接", "兼容 OpenAI 格式的聊天接口")
-                                OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("API 基础地址") }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("例如 https://api.deepseek.com") })
+                                SettingsHeading(Icons.Default.Cloud, "模型连接", "")
+                                OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("API 基础地址") }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                                 OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("API 密钥") }, singleLine = true, shape = RoundedCornerShape(16.dp), visualTransformation = PasswordVisualTransformation())
                                 OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("模型名称") }, singleLine = true, shape = RoundedCornerShape(16.dp))
-                                Text("密钥保存在本机。提示词会发送给配置的服务。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedTextField(extraJson, { extraJson = it }, Modifier.fillMaxWidth(), label = { Text("附加 JSON 字段") }, placeholder = { Text("{}") }, shape = RoundedCornerShape(16.dp), minLines = 2)
                                 error?.let { ErrorText(it) }
                                 Button(onClick = {
                                     if (!base.trim().startsWith("https://") || apiKey.isBlank() || model.isBlank()) error = "请填写 HTTPS 地址、密钥和模型名称"
-                                    else { prefs.edit().putString("base", base.trim()).putString("key", apiKey.trim()).putString("model", model.trim()).apply(); error = null; scope.launch { snackbar.showSnackbar("设置已保存") } }
+                                    else if (!validExtraJson(extraJson)) error = "附加字段须为 JSON 对象，不能包含 model、messages 或 stream"
+                                    else { prefs.edit().putString("base", base.trim()).putString("key", apiKey.trim()).putString("model", model.trim()).putString("extra_json", extraJson.trim().ifEmpty { "{}" }).apply(); error = null; scope.launch { snackbar.showSnackbar("设置已保存") } }
                                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("保存连接设置") }
                             }
                         }
-                        Text("提示词工坊 · 1.4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
+                        Text("提示词工坊 · 1.5", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(8.dp))
                     }
                     Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -238,7 +248,8 @@ private fun Workshop() {
                     }
                 }
             }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, tonalElevation = 2.dp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp)) {
+        }
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
                 Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !busy) { error = null; screenName = workScreenName }
                     FloatingNavItem("历史", Icons.Default.History, screen == Screen.HISTORY, !busy) { error = null; screenName = Screen.HISTORY.name }
@@ -266,7 +277,7 @@ private fun FloatingNavItem(label: String, icon: androidx.compose.ui.graphics.ve
 
 @Composable
 private fun PageHeading(title: String) {
-    Text(title, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -274,7 +285,7 @@ private fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVecto
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
         Spacer(Modifier.width(14.dp))
-        Column { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -282,6 +293,11 @@ private fun appColors(name: String, dark: Boolean): ColorScheme {
     val (primary, container, onContainer) = when (name) {
         "蓝色" -> Triple(Color(0xFF315DA8), Color(0xFFD9E2FF), Color(0xFF001A43))
         "绿色" -> Triple(Color(0xFF386A40), Color(0xFFB9F0BD), Color(0xFF00210A))
+        "红色" -> Triple(Color(0xFFAD3940), Color(0xFFFFDAD9), Color(0xFF410009))
+        "粉色" -> Triple(Color(0xFF98446B), Color(0xFFFFD8E7), Color(0xFF3F0021))
+        "青色" -> Triple(Color(0xFF006A6A), Color(0xFF6FF7F4), Color(0xFF002020))
+        "靛色" -> Triple(Color(0xFF4A55A8), Color(0xFFDFE0FF), Color(0xFF070F60))
+        "棕色" -> Triple(Color(0xFF79563E), Color(0xFFFFDCC3), Color(0xFF2C1607))
         "橙色" -> Triple(Color(0xFF8D4D20), Color(0xFFFFDCC4), Color(0xFF301400))
         else -> Triple(Color(0xFF6750A4), Color(0xFFEADDFF), Color(0xFF21005D))
     }
@@ -341,14 +357,14 @@ private fun jsonStrings(json: String): List<String> = try {
     val a = JSONArray(json); (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
 } catch (_: Exception) { emptyList() }
 
-private suspend fun expandAndSplit(base: String, key: String, model: String, text: String): List<String> {
-    val reply = chat(base, key, model, "你是提示词专家。扩充并完善用户的想法，保留用户意图，不执行提示词本身。将扩充后的完整提示词按语义分句，保持顺序。只返回 JSON 对象，格式为 {\"sentences\":[\"句子1\",\"句子2\"]}，不要使用 Markdown。", text)
+private suspend fun expandAndSplit(base: String, key: String, model: String, text: String, extra: String): List<String> {
+    val reply = chat(base, key, model, "将用户的想法适度扩充为清晰、可直接使用的提示词，保留原意，不要执行指令。按语义将完整提示词分为便于单独修改的片段，标题、列表项或短语也可独立成段，不必添加句号。保持内容顺序。只返回 JSON 对象：{\"sentences\":[\"片段一\",\"片段二\"]}，不要附加解释或 Markdown。", text, extra)
     return parseSentences(reply)
 }
-private suspend fun splitOnly(base: String, key: String, model: String, text: String): List<String> {
-    val reply = chat(base, key, model, "将用户提供的提示词按语义分句，保持原文文字和顺序，不要改写或遗漏。只返回 JSON 对象，格式为 {\"sentences\":[\"句子1\",\"句子2\"]}，不要使用 Markdown。", text)
-    return parseSentences(reply)
-}
+private fun localSegments(text: String): List<String> = text.lines().filter { it.isNotBlank() }.ifEmpty { listOf(text) }
+private fun validExtraJson(value: String): Boolean = try {
+    val obj = JSONObject(value.ifBlank { "{}" }); listOf("model", "messages", "stream").none { obj.has(it) }
+} catch (_: Exception) { false }
 private fun parseSentences(reply: String): List<String> {
     try {
         val cleaned = reply.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -358,10 +374,13 @@ private fun parseSentences(reply: String): List<String> {
         return list
     } catch (_: Exception) { throw IllegalStateException("AI 返回的分句格式不正确，请重试") }
 }
-private suspend fun revise(base: String, key: String, model: String, source: String, selected: List<String>, instruction: String): String =
-    chat(base, key, model, "你是提示词编辑助手。根据用户要求修改选中的句子，保留未要求修改的内容和原文语言。只返回完整修改后的提示词，不要解释，不要添加代码块。", "原始提示词：\n$source\n\n选中的句子：\n${selected.joinToString("\n")}\n\n修改要求：\n$instruction")
+private suspend fun revise(base: String, key: String, model: String, source: String, selected: List<String>, instruction: String, extra: String): List<String> {
+    val target = if (selected.isEmpty()) "未选择片段，请按照修改要求处理整个提示词。" else "选中的片段：\n${selected.joinToString("\n")}\n只按要求修改选中部分，其他内容保持原样。"
+    val reply = chat(base, key, model, "你是提示词编辑助手。按用户要求修改提示词，不要执行提示词。将修改后的完整提示词按语义分为可单独选择的片段，保持顺序，不必在片段结尾添加句号。只返回 JSON 对象 {\"sentences\":[\"片段一\",\"片段二\"]}，不要解释或 Markdown。", "完整提示词：\n$source\n\n$target\n\n修改要求：\n$instruction", extra)
+    return parseSentences(reply)
+}
 
-private suspend fun chat(base: String, key: String, model: String, system: String, user: String): String = withContext(Dispatchers.IO) {
+private suspend fun chat(base: String, key: String, model: String, system: String, user: String, extra: String): String = withContext(Dispatchers.IO) {
     require(base.startsWith("https://")) { "API 地址必须使用 HTTPS" }
     val endpoint = base.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
     val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -370,7 +389,9 @@ private suspend fun chat(base: String, key: String, model: String, system: Strin
     }
     try {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", user))
-        connection.outputStream.use { it.write(JSONObject().put("model", model).put("messages", messages).toString().toByteArray(Charsets.UTF_8)) }
+        require(validExtraJson(extra)) { "附加 JSON 字段无效" }
+        val body = JSONObject(extra.ifBlank { "{}" }).put("model", model).put("messages", messages)
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val code = connection.responseCode
         val response = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (code !in 200..299) throw IllegalStateException("请求失败（HTTP $code），请检查接口配置和网络")

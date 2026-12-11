@@ -332,7 +332,7 @@ private fun Workshop() {
                     }
                 }
             }
-            if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
+            if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                 Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !busy) { error = null; screenName = workScreenName }
                     FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.HISTORY_DETAIL), !busy) { error = null; screenName = Screen.HISTORY.name }

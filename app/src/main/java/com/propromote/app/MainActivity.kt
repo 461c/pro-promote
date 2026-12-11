@@ -155,11 +155,11 @@ private fun Workshop() {
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             AnimatedContent(targetState = screen, modifier = Modifier.fillMaxSize(), transitionSpec = {
                 if (initialState == Screen.HISTORY && targetState == Screen.HISTORY_DETAIL) {
-                    (slideInHorizontally(tween(300)) { it / 3 } + fadeIn(tween(250))) togetherWith
-                        (slideOutHorizontally(tween(300)) { -it / 3 } + fadeOut(tween(250)))
+                    (slideInHorizontally(tween(160)) { it / 3 } + fadeIn(tween(140))) togetherWith
+                        (slideOutHorizontally(tween(160)) { -it / 3 } + fadeOut(tween(140)))
                 } else if (initialState == Screen.HISTORY_DETAIL && targetState == Screen.HISTORY) {
-                    (slideInHorizontally(tween(300)) { -it / 3 } + fadeIn(tween(250))) togetherWith
-                        (slideOutHorizontally(tween(300)) { it / 3 } + fadeOut(tween(250)))
+                    (slideInHorizontally(tween(160)) { -it / 3 } + fadeIn(tween(140))) togetherWith
+                        (slideOutHorizontally(tween(160)) { it / 3 } + fadeOut(tween(140)))
                 } else if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY || targetState == Screen.HISTORY_DETAIL || initialState == Screen.HISTORY_DETAIL) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
@@ -404,7 +404,7 @@ private fun appColors(name: String, dark: Boolean): ColorScheme {
 
 @Composable
 private fun SectionCard(title: String, modifier: Modifier = Modifier, expandBody: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    ElevatedCard(modifier = modifier, shape = RoundedCornerShape(28.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(modifier = modifier, shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.fillMaxHeight() else Modifier)) {
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 22.dp, vertical = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)

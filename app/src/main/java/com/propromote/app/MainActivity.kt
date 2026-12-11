@@ -50,6 +50,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.Date
+import java.util.Locale
+import java.text.SimpleDateFormat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +65,7 @@ class MainActivity : ComponentActivity() {
 private enum class Screen { INPUT, EDIT, RESULT, SETTINGS, HISTORY, HISTORY_DETAIL }
 
 private data class Revision(val instruction: String, val text: String)
-private data class HistoryEntry(val id: String, val original: String, val expanded: String, val revisions: List<Revision>, val legacy: Boolean = false) {
+private data class HistoryEntry(val id: String, val original: String, val expanded: String, val revisions: List<Revision>, val legacy: Boolean = false, val createdAt: Long? = null) {
     val preview: String get() = revisions.lastOrNull()?.text ?: expanded
 }
 
@@ -103,7 +106,7 @@ private fun Workshop() {
         prefs.edit().putString("history", historyJson).apply()
     }
     fun startHistory(original: String, expanded: String) {
-        val entry = HistoryEntry(UUID.randomUUID().toString(), original, expanded, emptyList())
+        val entry = HistoryEntry(UUID.randomUUID().toString(), original, expanded, emptyList(), createdAt = System.currentTimeMillis())
         currentHistoryId = entry.id
         saveHistory(listOf(entry) + history)
     }
@@ -112,7 +115,7 @@ private fun Workshop() {
         if (entry != null) {
             saveHistory(listOf(entry.copy(revisions = entry.revisions + Revision(instruction, text))) + history.filterNot { it.id == entry.id })
         } else {
-            val replacement = HistoryEntry(UUID.randomUUID().toString(), input, sentences.joinToString("\n"), listOf(Revision(instruction, text)))
+            val replacement = HistoryEntry(UUID.randomUUID().toString(), input, sentences.joinToString("\n"), listOf(Revision(instruction, text)), createdAt = System.currentTimeMillis())
             currentHistoryId = replacement.id
             saveHistory(listOf(replacement) + history)
         }
@@ -268,12 +271,12 @@ private fun Workshop() {
                                 Spacer(Modifier.height(6.dp)); Text("完成一次优化，结果就会出现在这里", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        history.forEachIndexed { index, item ->
+                        history.forEach { item ->
                             Surface(onClick = { detailHistoryId = item.id; screenName = Screen.HISTORY_DETAIL.name }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
                                     Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) { Text("优化记录 ${history.size - index}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item.preview, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp); Spacer(Modifier.height(8.dp)); Text("查看完整内容", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    Column(Modifier.weight(1f)) { Text(historyDate(item.createdAt), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item.preview, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp); Spacer(Modifier.height(8.dp)); Text("查看完整内容", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -288,6 +291,7 @@ private fun Workshop() {
                                 Text("记录详情", style = MaterialTheme.typography.headlineSmall)
                             }
                             if (entry == null) Text("找不到这条记录") else {
+                                Text(historyDate(entry.createdAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (entry.legacy) {
                                     Text("这条旧记录只保存了最终结果", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     HistoryTextCard("保存的结果", entry.expanded)
@@ -432,6 +436,10 @@ private fun swatchColor(name: String): Color = when (name) {
     else -> Color(0xFF8B3DFF)
 }
 
+private fun historyDate(timestamp: Long?): String = timestamp?.let {
+    SimpleDateFormat("yyyy年MM月dd日 HH:mm", Locale.SIMPLIFIED_CHINESE).format(Date(it))
+} ?: "时间未记录"
+
 private fun parseHistory(json: String): List<HistoryEntry> = try {
     val array = JSONArray(json)
     (0 until array.length()).mapNotNull { index ->
@@ -444,7 +452,7 @@ private fun parseHistory(json: String): List<HistoryEntry> = try {
                     val steps = (0 until revisions.length()).mapNotNull { i ->
                         revisions.optJSONObject(i)?.let { Revision(it.optString("instruction"), it.optString("text")) }
                     }
-                    HistoryEntry(id, item.optString("original"), item.optString("expanded"), steps, item.optBoolean("legacy", false))
+                    HistoryEntry(id, item.optString("original"), item.optString("expanded"), steps, item.optBoolean("legacy", false), item.optLong("createdAt", 0L).takeIf { it > 0L })
                 }
             }
             else -> null
@@ -456,7 +464,7 @@ private fun historyToJson(entries: List<HistoryEntry>): JSONArray = JSONArray().
     entries.forEach { entry ->
         val steps = JSONArray()
         entry.revisions.forEach { steps.put(JSONObject().put("instruction", it.instruction).put("text", it.text)) }
-        put(JSONObject().put("id", entry.id).put("original", entry.original).put("expanded", entry.expanded).put("revisions", steps).put("legacy", entry.legacy))
+        put(JSONObject().put("id", entry.id).put("original", entry.original).put("expanded", entry.expanded).put("revisions", steps).put("legacy", entry.legacy).put("createdAt", entry.createdAt ?: JSONObject.NULL))
     }
 }
 

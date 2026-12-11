@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +57,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { INPUT, EDIT, RESULT, SETTINGS, HISTORY }
+private enum class Screen { INPUT, EDIT, RESULT, SETTINGS, HISTORY, HISTORY_DETAIL }
+
+private data class Revision(val instruction: String, val text: String)
+private data class HistoryEntry(val id: String, val original: String, val expanded: String, val revisions: List<Revision>, val legacy: Boolean = false) {
+    val preview: String get() = revisions.lastOrNull()?.text ?: expanded
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -79,15 +87,33 @@ private fun Workshop() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var historyJson by remember { mutableStateOf(prefs.getString("history", "[]") ?: "[]") }
-    val history = remember(historyJson) { jsonStrings(historyJson) }
+    val history = remember(historyJson) { parseHistory(historyJson) }
+    var currentHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    BackHandler(enabled = screen == Screen.HISTORY_DETAIL) { screenName = Screen.HISTORY.name }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
 
-    fun saveHistory(text: String) {
-        val items = (listOf(text) + history.filter { it != text }).take(30)
-        historyJson = JSONArray(items).toString()
+    fun saveHistory(items: List<HistoryEntry>) {
+        historyJson = historyToJson(items.take(30)).toString()
         prefs.edit().putString("history", historyJson).apply()
+    }
+    fun startHistory(original: String, expanded: String) {
+        val entry = HistoryEntry(UUID.randomUUID().toString(), original, expanded, emptyList())
+        currentHistoryId = entry.id
+        saveHistory(listOf(entry) + history)
+    }
+    fun addRevision(instruction: String, text: String) {
+        val entry = history.firstOrNull { it.id == currentHistoryId }
+        if (entry != null) {
+            saveHistory(listOf(entry.copy(revisions = entry.revisions + Revision(instruction, text))) + history.filterNot { it.id == entry.id })
+        } else {
+            val replacement = HistoryEntry(UUID.randomUUID().toString(), input, sentences.joinToString("\n"), listOf(Revision(instruction, text)))
+            currentHistoryId = replacement.id
+            saveHistory(listOf(replacement) + history)
+        }
     }
     fun request(action: suspend (String, String, String) -> Unit) {
         val savedKey = prefs.getString("key", "").orEmpty()
@@ -107,10 +133,9 @@ private fun Workshop() {
     val colorScheme = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
     MaterialTheme(colorScheme = colorScheme) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-        Column(Modifier.fillMaxSize().imePadding().padding(bottom = 86.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             AnimatedContent(targetState = screen, modifier = Modifier.weight(1f), transitionSpec = {
-                if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY) {
+                if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY || targetState == Screen.HISTORY_DETAIL || initialState == Screen.HISTORY_DETAIL) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
                     (slideInHorizontally(tween(320)) { it / 3 } + fadeIn(tween(250))) togetherWith
@@ -128,6 +153,7 @@ private fun Workshop() {
                             val original = input
                             request { b, k, m ->
                                 val expanded = expandAndSplit(b, k, m, original, prefs.getString("extra_json", "{}") ?: "{}")
+                                startHistory(original, expanded.joinToString("\n"))
                                 sentencesJson = JSONArray(expanded).toString(); selected = emptySet(); instruction = ""; workScreenName = Screen.EDIT.name; screenName = workScreenName
                             }
                         }
@@ -147,13 +173,13 @@ private fun Workshop() {
                         WritingCard("你想怎么修改？", Modifier.fillMaxWidth().heightIn(min = 185.dp), instruction, { instruction = it }, "描述你希望进行的修改…")
                         error?.let { ErrorText(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalIconButton(onClick = { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }, enabled = !busy, modifier = Modifier.size(64.dp)) { Icon(Icons.Default.DeleteOutline, "清空重新开始") }
+                        RoundAction("重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; currentHistoryId = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
                         CompleteButton(busy, instruction.isNotBlank(), "完成修改") {
                             val chosen = sentences.filterIndexed { i, _ -> i in selected }
                             val source = sentences.joinToString("\n")
                             val change = instruction
                             request { b, k, m ->
-                                val revised = revise(b, k, m, source, chosen, change, prefs.getString("extra_json", "{}") ?: "{}"); sentencesJson = JSONArray(revised).toString(); result = revised.joinToString("\n"); saveHistory(result); workScreenName = Screen.RESULT.name; screenName = workScreenName
+                                val revised = revise(b, k, m, source, chosen, change, prefs.getString("extra_json", "{}") ?: "{}"); sentencesJson = JSONArray(revised).toString(); result = revised.joinToString("\n"); addRevision(change, result); workScreenName = Screen.RESULT.name; screenName = workScreenName
                             }
                         }
                         }
@@ -172,7 +198,7 @@ private fun Workshop() {
                                 if (sentences.joinToString("\n") != result) sentencesJson = JSONArray(localSegments(result)).toString()
                                 selected = emptySet(); instruction = ""; error = null; workScreenName = Screen.EDIT.name; screenName = workScreenName
                             }
-                            RoundAction("重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
+                            RoundAction("重来", Icons.Default.DeleteOutline, !busy) { input = ""; instruction = ""; result = ""; sentencesJson = "[]"; selected = emptySet(); error = null; currentHistoryId = null; workScreenName = Screen.INPUT.name; screenName = workScreenName }
                         }
                         if (busy) { Spacer(Modifier.height(12.dp)); CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
                         Spacer(Modifier.weight(.12f))
@@ -183,9 +209,9 @@ private fun Workshop() {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 SettingsHeading(Icons.Default.Palette, "外观", "选择喜欢的颜色和显示方式")
                                 Text("主题颜色", style = MaterialTheme.typography.titleSmall)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     listOf("系统", "紫色", "蓝色", "绿色", "橙色", "红色", "粉色", "青色", "靛色", "棕色").forEach { color ->
-                                        val swatch = if (color == "系统") { if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(context).primary else appColors("紫色", false).primary } else appColors(color, false).primary
+                                        val swatch = if (color == "系统") { if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(context).primary else appColors("紫色", false).primary } else swatchColor(color)
                                         Surface(onClick = { themeColor = color; prefs.edit().putString("theme_color", color).apply() }, shape = CircleShape, color = swatch, modifier = Modifier.size(46.dp).semantics { contentDescription = if (color == "系统") "跟随系统颜色" else color }) {
                                             Box(contentAlignment = Alignment.Center) { if (themeColor == color) Icon(Icons.Default.Check, "已选", tint = Color.White) else if (color == "系统") Icon(Icons.Default.Palette, "系统颜色", tint = Color.White) }
                                         }
@@ -235,24 +261,45 @@ private fun Workshop() {
                             }
                         }
                         history.forEachIndexed { index, item ->
-                            Surface(onClick = { result = item; error = null; workScreenName = Screen.RESULT.name; screenName = workScreenName }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Surface(onClick = { detailHistoryId = item.id; screenName = Screen.HISTORY_DETAIL.name }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
                                     Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) { Text("优化记录 ${history.size - index}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp); Spacer(Modifier.height(8.dp)); Text("查看完整内容", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    Column(Modifier.weight(1f)) { Text("优化记录 ${history.size - index}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item.preview, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp); Spacer(Modifier.height(8.dp)); Text("查看完整内容", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
+                    Screen.HISTORY_DETAIL -> {
+                        val entry = history.firstOrNull { it.id == detailHistoryId }
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { screenName = Screen.HISTORY.name }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回历史记录") }
+                                Text("记录详情", style = MaterialTheme.typography.headlineSmall)
+                            }
+                            if (entry == null) Text("找不到这条记录") else {
+                                if (entry.legacy) {
+                                    Text("这条旧记录只保存了最终结果", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HistoryTextCard("保存的结果", entry.expanded)
+                                } else {
+                                    HistoryTextCard("原始提示词", entry.original)
+                                    HistoryTextCard("扩充结果", entry.expanded)
+                                    entry.revisions.forEachIndexed { index, revision ->
+                                        HistoryTextCard("第 ${index + 1} 次修改要求", revision.instruction)
+                                        HistoryTextCard("第 ${index + 1} 次修改结果", revision.text)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
+            if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .16f), spotColor = Color.Black.copy(alpha = .16f))) {
                 Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !busy) { error = null; screenName = workScreenName }
-                    FloatingNavItem("历史", Icons.Default.History, screen == Screen.HISTORY, !busy) { error = null; screenName = Screen.HISTORY.name }
+                    FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.HISTORY_DETAIL), !busy) { error = null; screenName = Screen.HISTORY.name }
                     FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS, !busy) { error = null; screenName = Screen.SETTINGS.name }
                 }
             }
@@ -340,8 +387,12 @@ private fun ErrorText(text: String) { Text(text, color = MaterialTheme.colorSche
 
 @Composable
 private fun CompleteButton(busy: Boolean, enabled: Boolean, description: String, onClick: () -> Unit) {
-    FilledIconButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.size(64.dp)) {
-        if (busy) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp) else Icon(Icons.Default.Check, description, Modifier.size(30.dp))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.size(64.dp)) {
+            if (busy) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp) else Icon(Icons.Default.Check, description, Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(description, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -350,6 +401,54 @@ private fun RoundAction(label: String, icon: androidx.compose.ui.graphics.vector
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(56.dp)) { Icon(icon, label) }
         Spacer(Modifier.height(6.dp)); Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun HistoryTextCard(title: String, text: String) {
+    SectionCard(title, Modifier.fillMaxWidth()) {
+        SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp) }
+    }
+}
+
+private fun swatchColor(name: String): Color = when (name) {
+    "紫色" -> Color(0xFF8B3DFF)
+    "蓝色" -> Color(0xFF1976F3)
+    "绿色" -> Color(0xFF19A44A)
+    "橙色" -> Color(0xFFF27612)
+    "红色" -> Color(0xFFE83343)
+    "粉色" -> Color(0xFFE83F91)
+    "青色" -> Color(0xFF008F98)
+    "靛色" -> Color(0xFF4F55DD)
+    "棕色" -> Color(0xFFA35C28)
+    else -> Color(0xFF8B3DFF)
+}
+
+private fun parseHistory(json: String): List<HistoryEntry> = try {
+    val array = JSONArray(json)
+    (0 until array.length()).mapNotNull { index ->
+        when (val item = array.opt(index)) {
+            is String -> item.takeIf { it.isNotBlank() }?.let { HistoryEntry("legacy-$index", "", it, emptyList(), true) }
+            is JSONObject -> {
+                val id = item.optString("id")
+                if (id.isBlank()) null else {
+                    val revisions = item.optJSONArray("revisions") ?: JSONArray()
+                    val steps = (0 until revisions.length()).mapNotNull { i ->
+                        revisions.optJSONObject(i)?.let { Revision(it.optString("instruction"), it.optString("text")) }
+                    }
+                    HistoryEntry(id, item.optString("original"), item.optString("expanded"), steps, item.optBoolean("legacy", false))
+                }
+            }
+            else -> null
+        }
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun historyToJson(entries: List<HistoryEntry>): JSONArray = JSONArray().apply {
+    entries.forEach { entry ->
+        val steps = JSONArray()
+        entry.revisions.forEach { steps.put(JSONObject().put("instruction", it.instruction).put("text", it.text)) }
+        put(JSONObject().put("id", entry.id).put("original", entry.original).put("expanded", entry.expanded).put("revisions", steps).put("legacy", entry.legacy))
     }
 }
 

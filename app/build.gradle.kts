@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.propromote.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.propromote.app"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "1.3" }
+    defaultConfig { applicationId = "com.propromote.app"; minSdk = 26; targetSdk = 35; versionCode = 5; versionName = "1.4" }
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug-stable.keystore")

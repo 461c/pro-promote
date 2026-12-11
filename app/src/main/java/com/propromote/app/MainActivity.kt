@@ -109,7 +109,7 @@ private fun Workshop() {
             }, label = "卡片切换") { page ->
                 when (page) {
                     Screen.INPUT -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PageHeading("提示词工坊", "把想法，写成更好的表达")
+                        PageHeading("提示词工坊")
                         Spacer(Modifier.height(20.dp))
                         WritingCard(title = "输入你的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
                         Spacer(Modifier.height(24.dp))
@@ -167,7 +167,7 @@ private fun Workshop() {
                         Spacer(Modifier.weight(.12f))
                     }
                     Screen.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        PageHeading("设置", "让这个空间更适合你")
+                        PageHeading("设置")
                         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 SettingsHeading(Icons.Default.Palette, "外观", "选择喜欢的颜色和显示方式")
@@ -204,11 +204,11 @@ private fun Workshop() {
                                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("保存连接设置") }
                             }
                         }
-                        Text("提示词工坊 · 1.2", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("提示词工坊 · 1.4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(8.dp))
                     }
                     Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PageHeading("灵感记录", "每一次打磨，都值得留存")
+                        PageHeading("灵感记录")
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
@@ -238,10 +238,12 @@ private fun Workshop() {
                     }
                 }
             }
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                NavigationBarItem(selected = screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, onClick = { if (!busy) { error = null; screenName = workScreenName } }, icon = { Icon(Icons.Default.Edit, null) }, label = { Text("创作") }, enabled = !busy)
-                NavigationBarItem(selected = screen == Screen.HISTORY, onClick = { if (!busy) { error = null; screenName = Screen.HISTORY.name } }, icon = { Icon(Icons.Default.History, null) }, label = { Text("历史") }, enabled = !busy)
-                NavigationBarItem(selected = screen == Screen.SETTINGS, onClick = { if (!busy) { error = null; screenName = Screen.SETTINGS.name } }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("设置") }, enabled = !busy)
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, tonalElevation = 2.dp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp)) {
+                Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !busy) { error = null; screenName = workScreenName }
+                    FloatingNavItem("历史", Icons.Default.History, screen == Screen.HISTORY, !busy) { error = null; screenName = Screen.HISTORY.name }
+                    FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS, !busy) { error = null; screenName = Screen.SETTINGS.name }
+                }
             }
         }
     }
@@ -249,11 +251,22 @@ private fun Workshop() {
 }
 
 @Composable
-private fun PageHeading(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun FloatingNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer) {
+        Row(Modifier.height(54.dp).padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = label)
+            AnimatedVisibility(visible = selected, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
     }
+}
+
+@Composable
+private fun PageHeading(title: String) {
+    Text(title, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -272,8 +285,16 @@ private fun appColors(name: String, dark: Boolean): ColorScheme {
         "橙色" -> Triple(Color(0xFF8D4D20), Color(0xFFFFDCC4), Color(0xFF301400))
         else -> Triple(Color(0xFF6750A4), Color(0xFFEADDFF), Color(0xFF21005D))
     }
-    return if (dark) darkColorScheme(primary = container, onPrimary = onContainer, primaryContainer = primary, onPrimaryContainer = container)
-    else lightColorScheme(primary = primary, primaryContainer = container, onPrimaryContainer = onContainer)
+    return if (dark) darkColorScheme(
+        primary = container, onPrimary = onContainer, primaryContainer = primary, onPrimaryContainer = container,
+        secondary = container, onSecondary = onContainer, secondaryContainer = primary, onSecondaryContainer = container,
+        tertiary = container, onTertiary = onContainer, tertiaryContainer = primary, onTertiaryContainer = container,
+        surface = Color(0xFF141414), surfaceContainerLow = Color(0xFF1D1D1D), surfaceContainer = Color(0xFF222222), surfaceContainerHighest = Color(0xFF353535))
+    else lightColorScheme(
+        primary = primary, onPrimary = Color.White, primaryContainer = container, onPrimaryContainer = onContainer,
+        secondary = primary, onSecondary = Color.White, secondaryContainer = container, onSecondaryContainer = onContainer,
+        tertiary = primary, onTertiary = Color.White, tertiaryContainer = container, onTertiaryContainer = onContainer,
+        surface = Color(0xFFFFFBFF), surfaceContainerLow = Color(0xFFF6F4F6), surfaceContainer = Color(0xFFF0EEF0), surfaceContainerHighest = Color(0xFFE4E2E4))
 }
 
 @Composable

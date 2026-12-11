@@ -9,6 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -106,7 +109,8 @@ private fun Workshop() {
             }, label = "卡片切换") { page ->
                 when (page) {
                     Screen.INPUT -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.weight(.12f))
+                        PageHeading("提示词工坊", "把想法，写成更好的表达")
+                        Spacer(Modifier.height(20.dp))
                         WritingCard(title = "输入你的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
                         Spacer(Modifier.height(24.dp))
                         error?.let { ErrorText(it) }
@@ -162,47 +166,102 @@ private fun Workshop() {
                         if (busy) { Spacer(Modifier.height(12.dp)); CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
                         Spacer(Modifier.weight(.12f))
                     }
-                    Screen.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("设置", style = MaterialTheme.typography.headlineSmall)
-                        Text("外观", style = MaterialTheme.typography.titleMedium)
-                        Text("主题颜色", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("紫色", "蓝色", "绿色", "橙色").forEach { color -> FilterChip(selected = themeColor == color, onClick = { themeColor = color; prefs.edit().putString("theme_color", color).apply() }, label = { Text(color) }) }
-                        }
-                        Text("明暗模式", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("跟随系统", "浅色", "深色").forEach { mode -> FilterChip(selected = themeMode == mode, onClick = { themeMode = mode; prefs.edit().putString("theme_mode", mode).apply() }, label = { Text(mode) }) }
-                        }
-                        HorizontalDivider()
-                        Text("连接兼容 OpenAI 的聊天补全接口", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("API 基础地址") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("例如 https://api.openai.com/v1") })
-                        OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("API 密钥") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("模型名称") }, singleLine = true)
-                        Text("密钥保存在本机应用私有存储中。提示词和修改要求会发送给所配置的服务。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        error?.let { ErrorText(it) }
-                        Button(onClick = {
-                            if (!base.trim().startsWith("https://") || apiKey.isBlank() || model.isBlank()) error = "请填写 HTTPS 地址、密钥和模型名称"
-                            else { prefs.edit().putString("base", base.trim()).putString("key", apiKey.trim()).putString("model", model.trim()).apply(); error = null; scope.launch { snackbar.showSnackbar("设置已保存") } }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("保存设置") }
-                    }
-                    Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("历史", style = MaterialTheme.typography.headlineSmall)
-                        if (history.isEmpty()) Text("还没有保存的结果", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        history.forEach { item ->
-                            ElevatedCard(onClick = { result = item; error = null; workScreenName = Screen.RESULT.name; screenName = workScreenName }, modifier = Modifier.fillMaxWidth()) {
-                                Text(item, Modifier.padding(18.dp), maxLines = 4, style = MaterialTheme.typography.bodyLarge)
+                    Screen.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        PageHeading("设置", "让这个空间更适合你")
+                        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                SettingsHeading(Icons.Default.Palette, "外观", "选择喜欢的颜色和显示方式")
+                                Text("主题颜色", style = MaterialTheme.typography.titleSmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    listOf("紫色", "蓝色", "绿色", "橙色").forEach { color ->
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val swatch = appColors(color, false).primary
+                                            Surface(onClick = { themeColor = color; prefs.edit().putString("theme_color", color).apply() }, shape = CircleShape, color = swatch, modifier = Modifier.size(48.dp)) {
+                                                Box(contentAlignment = Alignment.Center) { if (themeColor == color) Icon(Icons.Default.Check, "已选 $color", tint = Color.White) }
+                                            }
+                                            Text(color, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                                Text("显示模式", style = MaterialTheme.typography.titleSmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("跟随系统", "浅色", "深色").forEach { mode -> FilterChip(selected = themeMode == mode, onClick = { themeMode = mode; prefs.edit().putString("theme_mode", mode).apply() }, label = { Text(mode) }, leadingIcon = if (themeMode == mode) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null) }
+                                }
                             }
                         }
+                        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SettingsHeading(Icons.Default.Cloud, "模型连接", "兼容 OpenAI 格式的聊天接口")
+                                OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("API 基础地址") }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("例如 https://api.deepseek.com") })
+                                OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("API 密钥") }, singleLine = true, shape = RoundedCornerShape(16.dp), visualTransformation = PasswordVisualTransformation())
+                                OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("模型名称") }, singleLine = true, shape = RoundedCornerShape(16.dp))
+                                Text("密钥保存在本机。提示词会发送给配置的服务。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                error?.let { ErrorText(it) }
+                                Button(onClick = {
+                                    if (!base.trim().startsWith("https://") || apiKey.isBlank() || model.isBlank()) error = "请填写 HTTPS 地址、密钥和模型名称"
+                                    else { prefs.edit().putString("base", base.trim()).putString("key", apiKey.trim()).putString("model", model.trim()).apply(); error = null; scope.launch { snackbar.showSnackbar("设置已保存") } }
+                                }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("保存连接设置") }
+                            }
+                        }
+                        Text("提示词工坊 · 1.2", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        PageHeading("灵感记录", "每一次打磨，都值得留存")
+                        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(16.dp))
+                                Column { Text("你的提示词收藏", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer); Text("已保存 ${history.size} 条优化结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                            }
+                        }
+                        Text("最近的记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                        if (history.isEmpty()) Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.History, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(12.dp)); Text("这里还没有记录", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(6.dp)); Text("完成一次优化，结果就会出现在这里", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        history.forEachIndexed { index, item ->
+                            Surface(onClick = { result = item; error = null; workScreenName = Screen.RESULT.name; screenName = workScreenName }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) { Text("优化记录 ${history.size - index}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp); Spacer(Modifier.height(8.dp)); Text("查看完整内容", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                 NavigationBarItem(selected = screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, onClick = { if (!busy) { error = null; screenName = workScreenName } }, icon = { Icon(Icons.Default.Edit, null) }, label = { Text("创作") }, enabled = !busy)
                 NavigationBarItem(selected = screen == Screen.HISTORY, onClick = { if (!busy) { error = null; screenName = Screen.HISTORY.name } }, icon = { Icon(Icons.Default.History, null) }, label = { Text("历史") }, enabled = !busy)
                 NavigationBarItem(selected = screen == Screen.SETTINGS, onClick = { if (!busy) { error = null; screenName = Screen.SETTINGS.name } }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("设置") }, enabled = !busy)
             }
         }
     }
+    }
+}
+
+@Composable
+private fun PageHeading(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+        Spacer(Modifier.width(14.dp))
+        Column { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -219,7 +278,7 @@ private fun appColors(name: String, dark: Boolean): ColorScheme {
 
 @Composable
 private fun SectionCard(title: String, modifier: Modifier = Modifier, expandBody: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    ElevatedCard(modifier = modifier, shape = RoundedCornerShape(28.dp), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    ElevatedCard(modifier = modifier, shape = RoundedCornerShape(28.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.fillMaxHeight() else Modifier)) {
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 22.dp, vertical = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)

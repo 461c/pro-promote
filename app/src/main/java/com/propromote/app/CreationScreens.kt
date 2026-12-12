@@ -7,9 +7,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -107,30 +107,41 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
 @Composable
 internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,copied: () -> Unit) {
     val d by vm.draft.collectAsStateWithLifecycle()
-    val colors = MaterialTheme.colorScheme
-    val result = remember(d.parts, ui.before, colors.primaryContainer, colors.onPrimaryContainer) {
-        val changed = changedIndices(ui.before, d.parts)
-        val highlight = SpanStyle(color = colors.onPrimaryContainer, background = colors.primaryContainer)
-        buildAnnotatedString {
-            d.parts.forEachIndexed { i, text ->
-                if (i > 0) append("\n")
-                if (i in changed) withStyle(highlight) { append(text) } else append(text)
-            }
-        }
-    }
+    val result = remember(d.parts) { d.parts.fullText() }
+    val ranges = remember(d.parts, ui.before) { changedRanges(ui.before, d.parts) }
+    val underline = MaterialTheme.colorScheme.primary
+    var layout by remember(result) { mutableStateOf<TextLayoutResult?>(null) }
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxSize().padding(bottom = if (keyboardVisible) 0.dp else 84.dp)
         .padding(horizontal = 24.dp,vertical = 20.dp),horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(.12f))
-        SectionCard("完成",Modifier.fillMaxWidth().weight(1f),expandBody = true) {
-            SelectionContainer { Text(result,style = MaterialTheme.typography.bodyLarge,lineHeight = 28.sp,
-                modifier = Modifier.verticalScroll(rememberScrollState())) }
+        SectionCard("完成", Modifier.fillMaxWidth().weight(1f), expandBody = true, tokens = d.tokens) {
+            SelectionContainer {
+                Text(result, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp,
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.verticalScroll(rememberScrollState()).drawBehind {
+                        val text = layout ?: return@drawBehind
+                        // Each sentence begins on its own line. Draw only beneath its visible glyph runs.
+                        for (range in ranges) {
+                            val first = text.getLineForOffset(range.first)
+                            val last = text.getLineForOffset(range.last)
+                            for (line in first..last) {
+                                val left = text.getLineLeft(line)
+                                val right = text.getLineRight(line)
+                                if (right <= left) continue
+                                val y = minOf(text.getLineBottom(line) - 1.dp.toPx(),
+                                    text.getLineBaseline(line) + 3.sp.toPx())
+                                drawLine(underline, Offset(left,y), Offset(right,y), strokeWidth = 1.dp.toPx())
+                            }
+                        }
+                    })
+            }
         }
         Spacer(Modifier.height(18.dp))
         Feedback(vm,ui)
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,verticalAlignment = Alignment.Top) {
-            RoundAction("返回", Icons.AutoMirrored.Filled.ArrowBack, !ui.busy && d.version > 0, vm::undo)
-            RoundAction("复制",Icons.Default.ContentCopy,!ui.busy) { clipboard.setText(AnnotatedString(result.text)); copied() }
+            if (d.canUndo) RoundAction("返回", Icons.AutoMirrored.Filled.ArrowBack, !ui.busy, vm::undo)
+            RoundAction("复制",Icons.Default.ContentCopy,!ui.busy) { clipboard.setText(AnnotatedString(result)); copied() }
             RoundAction("继续",Icons.Default.Refresh,!ui.busy,vm::edit)
             RoundAction("重来",Icons.Default.DeleteOutline,!ui.busy,vm::reset)
         }

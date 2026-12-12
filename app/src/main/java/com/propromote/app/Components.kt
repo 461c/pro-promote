@@ -55,11 +55,17 @@ internal fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 @Composable
-internal fun SectionCard(title: String, modifier: Modifier = Modifier, expandBody: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(title: String, modifier: Modifier = Modifier, expandBody: Boolean = false, tokens: Int? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier = modifier, shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.fillMaxHeight() else Modifier)) {
-            Box(Modifier.fillMaxWidth().background(LocalCardHeaderColor.current).padding(horizontal = 22.dp, vertical = 16.dp)) {
+            Row(Modifier.fillMaxWidth().background(LocalCardHeaderColor.current).padding(horizontal = 22.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                if (tokens != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("$tokens Tokens", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .76f))
+                }
             }
             Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.weight(1f) else Modifier).padding(22.dp), content = content)
         }

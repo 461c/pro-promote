@@ -122,7 +122,7 @@ internal class HistoryRepository(private val context: Context) {
         prefs.edit().remove("history").commit()
     }
 
-    fun saveGeneration(draft: Draft, newParts: List<String>): Draft {
+    fun saveGeneration(draft: Draft, newParts: List<String>, tokens: Int?): Draft {
         val time = System.currentTimeMillis()
         val preview = newParts.fullText().take(240)
         val id = draft.id ?: uid()
@@ -135,7 +135,8 @@ internal class HistoryRepository(private val context: Context) {
                 dao.append(Version(id,number,draft.version,draft.instruction,encode(newParts)))
                 dao.update(id,number,preview,time)
             }
-            Draft(draft.input,newParts,id = id,version = number,result = number > 0)
+            Draft(draft.input,newParts,id = id,version = number,result = number > 0,
+                tokens = tokens, previousTokens = draft.tokens)
                 .also { dao.save(SavedDraft(data = it.json())) }
         })
         return next

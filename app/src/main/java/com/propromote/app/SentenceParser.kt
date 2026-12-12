@@ -102,3 +102,14 @@ internal fun changedIndices(before: List<String>, after: List<String>): Set<Int>
         }
     }
 }
+
+internal fun changedRanges(before: List<String>, after: List<String>): List<IntRange> {
+    val changed = changedIndices(before, after)
+    var offset = 0
+    return buildList {
+        after.forEachIndexed { i, part ->
+            if (i in changed && part.isNotEmpty()) add(offset until offset + part.length)
+            offset += part.length + 1 // fullText joins sentences with a newline
+        }
+    }
+}

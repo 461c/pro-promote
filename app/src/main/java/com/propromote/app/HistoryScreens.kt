@@ -94,10 +94,11 @@ internal fun HistoryScreen(vm: WorkshopViewModel, ui: Ui, state: LazyListState, 
 internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,copied: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val entry = detail.entry
+    val spacing = 16.dp
     var confirmDelete by remember { mutableStateOf(false) }
     var resume by remember { mutableStateOf<Int?>(null) }
     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(start = 22.dp,end = 22.dp,top = 22.dp,bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        verticalArrangement = Arrangement.spacedBy(spacing)) {
         item {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = vm::closeDetail) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回") }
@@ -116,7 +117,7 @@ internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,copied: ()
             HistoryTextCard(if (entry.legacy) "保存的结果" else "扩充结果",remember(entry) { detail.parts(0).fullText() })
         }
         items(detail.versions,key = { it.number }) { v ->
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                 HistoryTextCard("第 ${v.number} 次修改要求",v.instruction)
                 HistoryTextCard("第 ${v.number} 次修改结果",remember(v) { decode(v.parts).fullText() })
             }

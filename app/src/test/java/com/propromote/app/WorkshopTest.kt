@@ -109,4 +109,21 @@ class WorkshopTest {
         assertTrue(messages.getJSONObject(0).getString("content").contains("完整提示词"))
         assertEquals(listOf("新版"),SentenceParser.parse("""{"sentences":["新版"]}""",source,emptySet()))
     }
+
+    @Test fun undoOnceEvenWhenParentIsAnotherRevision() {
+        val d = Draft("输入", source, id = "work", version = 4, result = true, tokens = 63, previousTokens = 32)
+        val restored = Draft.read(d.json()).restored(2, listOf("旧版"))
+        val reopened = Draft.read(restored.json())
+        assertEquals(32,reopened.tokens)
+        assertFalse(reopened.canUndo)
+        assertThrows(IllegalArgumentException::class.java) { reopened.restored(1,source) }
+        assertTrue(Draft("输入",source,version = 5,result = true).canUndo)
+    }
+
+    @Test fun underlineOffsetsFollowCopiedText() {
+        val after = listOf("重复","修改\n内容","末段","增加")
+        val ranges = changedRanges(source,after)
+        assertEquals(listOf("修改\n内容","增加"),ranges.map { after.fullText().substring(it) })
+        assertTrue(changedRanges(source,source).isEmpty())
+    }
 }

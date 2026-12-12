@@ -154,10 +154,10 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
             val elapsed = SystemClock.elapsedRealtime() - started
             _ui.update { it.copy(task = Task.SAVE) }
             pending?.cancel()
-            val next = io { history.saveGeneration(d,response.parts) }
+            val next = io { history.saveGeneration(d,response.parts,response.tokens) }
             _draft.value = next
             _ui.update { it.copy(page = screen(next), before = d.parts,
-                note = "${elapsed / 1000.0} 秒 · " + (response.tokens?.let { n -> "$n Tokens" } ?: "服务未返回用量")) }
+                note = if (next.result) "" else "${elapsed / 1000.0} 秒 · " + (response.tokens?.let { n -> "$n Tokens" } ?: "服务未返回用量")) }
         }
     }
 
@@ -184,11 +184,11 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     fun undo() {
         val d = draft.value
         val id = d.id ?: return
-        if (d.version == 0) return
+        if (!d.canUndo || d.version == 0) return
         action(Task.SAVE) {
             val next = io {
                 val number = history.dao.version(id,d.version).parent
-                Draft(d.input, parts(id,number), id = id, version = number, result = true)
+                d.restored(number, parts(id,number))
             }
             openDraft(next)
         }

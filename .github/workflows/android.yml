@@ -24,7 +24,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - run: gradle :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: 提示词工坊-release-unsigned
@@ -40,7 +41,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/ProPromote.apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$signer" sign --ks app/debug-stable.keystore --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/ProPromote.apk" \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify "$RUNNER_TEMP/ProPromote.apk"
+          wc -c app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/ProPromote.apk"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin APK >/dev/null; then

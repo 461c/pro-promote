@@ -10,6 +10,8 @@ internal data class Generation(val parts: List<String>, val tokens: Int?)
 internal class PromptService(private val api: ApiClient) {
     private val capabilities = mutableMapOf<Pair<String,String>, Pair<Int,Boolean>>()
 
+    private val noStreamUsage = mutableSetOf<Pair<String,String>>()
+
     private fun schema(partial: Boolean): JSONObject {
         val name = if (partial) "edits" else "sentences"
         val item = if (!partial) JSONObject().put("type","string") else JSONObject(
@@ -59,6 +61,9 @@ internal class PromptService(private val api: ApiClient) {
             currentCoroutineContext().ensureActive()
             body.put("stream", stream)
             if (!stream) body.remove("stream_options")
+            else if (!customStream && key !in noStreamUsage) {
+                body.put("stream_options",JSONObject().put("include_usage",true))
+            }
             if (!custom) when (mode) {
                 2 -> body.put("response_format",schema(selected.isNotEmpty()))
                 1 -> body.put("response_format",JSONObject().put("type","json_object"))
@@ -72,6 +77,11 @@ internal class PromptService(private val api: ApiClient) {
                 when {
                     !custom && mode > 0 && p.format == "自动" &&
                         listOf("response_format","json_schema","json_object").any { it in e.rejected } -> mode--
+                    stream && !customStream && body.has("stream_options") &&
+                        ("stream_options" in e.rejected || "include_usage" in e.rejected) -> {
+                        body.remove("stream_options")
+                        noStreamUsage.add(key)
+                    }
                     stream && !customStream && "stream" in e.rejected -> stream = false
                     else -> throw e
                 }

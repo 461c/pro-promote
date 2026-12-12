@@ -175,5 +175,9 @@ internal class HistoryRepository(private val context: Context) {
         return rows.size
     }
 
+    fun delete(id: String, d: Draft) = db.runInTransaction(Runnable {
+        dao.delete(id)
+        dao.save(SavedDraft(data = d.json()))
+    })
     fun close() = db.close()
 }

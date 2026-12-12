@@ -1,7 +1,7 @@
 package com.propromote.app
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -21,55 +21,58 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 private val dateFormatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm",Locale.SIMPLIFIED_CHINESE)
 
 @Composable
-internal fun HistoryScreen(vm: WorkshopViewModel,ui: Ui,state: LazyListState,query: String,stars: Boolean,
-                          changeQuery: (String) -> Unit,changeStars: (Boolean) -> Unit,keyboard: Boolean) {
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        it?.let { uri -> vm.backup(uri,false) }
-    }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        it?.let { uri -> vm.backup(uri,true) }
-    }
-    val rows by remember(query,stars) { vm.historyRows(query.trim(),stars) }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val scope = rememberCoroutineScope()
-    LazyColumn(Modifier.fillMaxSize(),state = state,
-        contentPadding = PaddingValues(start = 22.dp,end = 22.dp,top = 22.dp,bottom = if (keyboard) 12.dp else 100.dp),
+internal fun HistoryScreen(vm: WorkshopViewModel, ui: Ui, state: LazyListState, stars: Boolean) {
+    val data by remember(stars) { vm.historyRows(stars) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val rows = data ?: return
+    LazyColumn(Modifier.fillMaxSize(), state = state,
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item(key = "history-header") {
-            PageHeading("历史")
-            Spacer(Modifier.height(14.dp))
-            Surface(shape = RoundedCornerShape(24.dp),color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("你的提示词收藏 · ${rows.size} 条",style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(query,{ changeQuery(it); scope.launch { state.scrollToItem(0) } },
-                        Modifier.fillMaxWidth(),label = { Text("搜索提示词或修改要求") },singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = stars,onClick = { changeStars(!stars) },label = { Text("仅收藏") })
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { importer.launch(arrayOf("application/json","text/plain")) },enabled = !ui.busy) { Text("导入") }
-                        TextButton(onClick = { export.launch("提示词工坊-历史.json") },enabled = !ui.busy) { Text("导出") }
+        item {
+            if (stars) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.navigate(Screen.HISTORY) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回历史")
                     }
-                    Text("导出全部历史明文，不含密钥。导入将追加记录。",style = MaterialTheme.typography.bodySmall)
-                    Feedback(vm,ui)
+                    Text("提示词收藏", style = MaterialTheme.typography.headlineSmall)
+                }
+            } else {
+                PageHeading("历史")
+                Spacer(Modifier.height(14.dp))
+                Surface(onClick = { vm.navigate(Screen.FAVORITES) }, enabled = !ui.busy, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column { Text("你的提示词收藏", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer); Text("已保存 ${rows.count { it.favorite }} 条优化结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    }
+                }
+            }
+            if (ui.error != null) Feedback(vm,ui)
+        }
+        if (rows.isEmpty()) item {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (stars) Icons.Default.FavoriteBorder else Icons.Default.History, null,
+                        modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (stars) "还没有收藏" else "这里还没有记录", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (stars) "在记录详情右上角点亮爱心即可收藏" else "完成一次优化，结果就会出现在这里",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        if (rows.isEmpty()) item { Text("没有符合条件的记录",Modifier.padding(16.dp)) }
         items(rows,key = { it.id }) { item ->
             Surface(onClick = { vm.openDetail(item.id) },enabled = !ui.busy,shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(18.dp),verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { vm.star(item.id) },enabled = !ui.busy) {
-                        Icon(if (item.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            if (item.favorite) "取消收藏" else "收藏",tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(12.dp))
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         val date = remember(item.createdAt) {
                             if (item.createdAt <= 0) "时间未记录" else
@@ -80,7 +83,7 @@ internal fun HistoryScreen(vm: WorkshopViewModel,ui: Ui,state: LazyListState,que
                         Text(item.preview,maxLines = 3,overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium,lineHeight = 22.sp)
                     }
-                    Icon(Icons.Default.ChevronRight,null)
+                    Icon(Icons.Default.ChevronRight,null,tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -88,7 +91,8 @@ internal fun HistoryScreen(vm: WorkshopViewModel,ui: Ui,state: LazyListState,que
 }
 
 @Composable
-internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail) {
+internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,copied: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
     val entry = detail.entry
     var confirmDelete by remember { mutableStateOf(false) }
     var resume by remember { mutableStateOf<Int?>(null) }
@@ -96,31 +100,66 @@ internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail) {
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.navigate(Screen.HISTORY) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回历史记录") }
+                IconButton(onClick = vm::closeDetail) { Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回") }
                 Text("记录详情",Modifier.weight(1f),style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = vm::toggleFavorite, enabled = !ui.busy) {
+                    Icon(if (entry.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        if (entry.favorite) "取消收藏" else "收藏",
+                        tint = if (entry.favorite) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                }
                 IconButton(onClick = { confirmDelete = true },enabled = !ui.busy) { Icon(Icons.Default.DeleteOutline,"删除记录") }
             }
             Feedback(vm,ui)
-            Button(onClick = { resume = entry.latest },enabled = !ui.busy) { Text("继续编辑最新版本") }
         }
         if (!entry.legacy) item { HistoryTextCard("原始提示词",entry.original) }
         item {
             HistoryTextCard(if (entry.legacy) "保存的结果" else "扩充结果",remember(entry) { detail.parts(0).fullText() })
-            if (entry.latest > 0) TextButton(onClick = { resume = 0 }) { Text("从此版本编辑") }
         }
         items(detail.versions,key = { it.number }) { v ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HistoryTextCard("第 ${v.number} 次修改要求 · 基于版本 ${v.parent}",v.instruction)
+                HistoryTextCard("第 ${v.number} 次修改要求",v.instruction)
                 HistoryTextCard("第 ${v.number} 次修改结果",remember(v) { decode(v.parts).fullText() })
-                TextButton(onClick = { resume = v.number }) { Text("从此版本编辑") }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+                RoundAction("复制", Icons.Default.ContentCopy, !ui.busy) {
+                    clipboard.setText(AnnotatedString(detail.parts(entry.latest).fullText()))
+                    copied()
+                }
+                RoundAction("继续", Icons.Default.Refresh, !ui.busy) { resume = entry.latest }
             }
         }
     }
     if (confirmDelete) Confirm("删除记录？","将同时删除所有版本。若正在编辑此记录，当前草稿也会清除。","删除",
         { confirmDelete = false }) { confirmDelete = false; vm.delete(entry.id) }
     resume?.let { n ->
-        Confirm("继续编辑？","将替换当前创作草稿，已保存的历史版本仍会保留。","继续",
-            { resume = null }) { resume = null; vm.resume(detail,n) }
+        AlertDialog(onDismissRequest = { resume = null }, title = { Text("继续编辑？") },
+            text = {
+                Column {
+                    Text("将替换当前创作草稿，已保存的历史版本仍会保留。")
+                    if (entry.latest > 0) {
+                        LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                            items(entry.latest + 1) { i ->
+                                val number = entry.latest - i
+                                Row(Modifier.fillMaxWidth().clickable { resume = number }.padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = number == n, onClick = null)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(when (number) {
+                                        entry.latest -> "最新版本"
+                                        0 -> if (entry.legacy) "保存的结果" else "扩充结果"
+                                        else -> "第 $number 次修改"
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { resume = null; vm.resume(detail,n) }) { Text("继续") } },
+            dismissButton = { TextButton(onClick = { resume = null }) { Text("取消") } })
     }
 }
 

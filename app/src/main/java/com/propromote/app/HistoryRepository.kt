@@ -43,10 +43,8 @@ internal data class SavedDraft(@PrimaryKey val id: Int = 1, val data: String)
 @Dao
 internal interface HistoryDao {
     @Query("""SELECT id, preview, createdAt, favorite FROM entries
-        WHERE (:stars = 0 OR favorite = 1) AND (:query = '' OR instr(original,:query) > 0
-        OR instr(expanded,:query) > 0 OR EXISTS (SELECT 1 FROM versions WHERE entryId=entries.id
-        AND (instr(parts,:query)>0 OR instr(instruction,:query)>0))) ORDER BY updated DESC""")
-    fun summaries(query: String, stars: Boolean): Flow<List<Summary>>
+        WHERE :stars = 0 OR favorite = 1 ORDER BY updated DESC""")
+    fun summaries(stars: Boolean): Flow<List<Summary>>
     @Query("SELECT * FROM entries WHERE id=:id") fun entry(id: String): Entry?
     @Query("SELECT * FROM versions WHERE entryId=:id ORDER BY number") fun versions(id: String): List<Version>
     @Query("SELECT * FROM versions WHERE entryId=:id AND number=:n") fun version(id: String,n: Int): Version

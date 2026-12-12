@@ -19,13 +19,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 internal fun InputScreen(vm: WorkshopViewModel,ui: Ui, keyboardVisible: Boolean) {
+    if (!ui.ready && ui.busy) return
     if (!ui.ready) {
         Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally) {
-            if (ui.busy) CircularProgressIndicator() else {
-                ErrorText(ui.error.orEmpty())
-                Button(onClick = vm::reload) { Text("重试") }
-            }
+            ErrorText(ui.error.orEmpty())
+            Button(onClick = vm::reload) { Text("重试") }
         }
         return
     }

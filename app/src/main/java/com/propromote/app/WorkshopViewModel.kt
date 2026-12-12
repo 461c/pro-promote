@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-internal enum class Screen { INPUT, EDIT, RESULT, SETTINGS, HISTORY, HISTORY_DETAIL }
+internal enum class Screen { INPUT, EDIT, RESULT, SETTINGS, CONNECTION, HISTORY, FAVORITES, HISTORY_DETAIL }
 internal enum class Task { IDLE, LOAD, GENERATE, CONNECT, SAVE }
 
 internal data class Ui(
@@ -77,7 +77,9 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(page = page, error = null, raw = "", note = "", detail = null) }
     }
     fun work() = navigate(screen(draft.value))
-    fun historyRows(query: String, stars: Boolean) = history.dao.summaries(query,stars)
+    private var detailParent = Screen.HISTORY
+    fun closeDetail() = navigate(detailParent)
+    fun historyRows(stars: Boolean) = history.dao.summaries(stars)
 
     private fun action(task: Task, block: suspend () -> Unit) {
         if (ui.value.busy) return
@@ -193,6 +195,7 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDetail(id: String) = action(Task.SAVE) {
+        detailParent = ui.value.page
         val detail = io { history.detail(id) }
         _ui.update { it.copy(page = Screen.HISTORY_DETAIL,detail = detail) }
     }
@@ -200,14 +203,19 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         val parts = withContext(Dispatchers.Default) { detail.parts(number) }
         openDraft(Draft(detail.entry.original,parts,id = detail.entry.id,version = number))
     }
-    fun star(id: String) = action(Task.SAVE) { io { history.dao.star(id) } }
+    fun toggleFavorite() = action(Task.SAVE) {
+        val detail = ui.value.detail ?: return@action
+        val entry = detail.entry
+        io { history.dao.star(entry.id) }
+        _ui.update { it.copy(detail = detail.copy(entry = entry.copy(favorite = !entry.favorite))) }
+    }
     fun delete(id: String) = action(Task.SAVE) {
         val active = draft.value.id == id
         pending?.cancel()
         val d = if (active) Draft() else draft.value
         io { history.delete(id,d) }
         _draft.value = d
-        _ui.update { it.copy(page = Screen.HISTORY,detail = null,before = if (active) emptyList() else it.before) }
+        _ui.update { it.copy(page = detailParent,detail = null,before = if (active) emptyList() else it.before) }
     }
     fun backup(uri: Uri, importing: Boolean) = action(Task.SAVE) {
         val n = io { if (importing) history.importFile(uri) else history.export(uri) }

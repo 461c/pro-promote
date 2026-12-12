@@ -1,5 +1,10 @@
 package com.propromote.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -25,19 +30,16 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,themeColor: String,
+internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,scroll: ScrollState,themeColor: String,
                             themeMode: String,colorChange: (String) -> Unit,modeChange: (String) -> Unit) {
     val context = LocalContext.current
-    val p = ui.profile
-    var remove by remember { mutableStateOf(false) }
-    var pick by remember { mutableStateOf(false) }
-    var reset by remember { mutableStateOf(false) }
-    var switchTo by remember { mutableStateOf<Int?>(null) }
-    val dirty = ui.settings.current != p
-    fun activate(i: Int) {
-        if (i < 0) vm.addProfile() else vm.switch(i)
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let { uri -> vm.backup(uri,false) }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let { uri -> vm.backup(uri,true) }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         PageHeading("设置")
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
@@ -58,7 +60,72 @@ internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolea
                 }
             }
         }
-        SectionCard("模型连接",Modifier.fillMaxWidth()) {
+        val current = ui.settings.current
+        Surface(onClick = { vm.navigate(Screen.CONNECTION) }, enabled = !ui.busy,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.Cloud, "模型连接", when {
+                        ui.locked -> "需要重新配置"
+                        ui.profile != current -> "有未保存的修改"
+                        current.model.isBlank() -> "配置 API 密钥和模型"
+                        else -> "${current.name} · ${current.model}"
+                    })
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SettingsBlock {
+            SettingsHeading(Icons.Default.Folder, "历史备份", "包含全部历史和收藏，不含密钥")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = { importer.launch(arrayOf("application/json","text/plain")) },
+                    enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text("导入") }
+                FilledTonalButton(onClick = { export.launch("提示词工坊-历史.json") },
+                    enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text("导出") }
+            }
+            Text("导入会追加记录。导出文件为明文，请妥善保管。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Feedback(vm,ui)
+        }
+        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
+        Text("提示词工坊 · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(90.dp))
+    }
+}
+
+@Composable
+private fun SettingsBlock(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean) {
+    val p = ui.profile
+    var remove by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(false) }
+    var reset by remember { mutableStateOf(false) }
+    var switchTo by remember { mutableStateOf<Int?>(null) }
+    val dirty = ui.settings.current != p
+    fun activate(i: Int) {
+        if (i < 0) vm.addProfile() else vm.switch(i)
+    }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.navigate(Screen.SETTINGS) }, enabled = !ui.busy) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
+            }
+            Text("模型连接", style = MaterialTheme.typography.headlineSmall)
+        }
+        SettingsBlock {
+            SettingsHeading(Icons.Default.Cloud, "连接配置", "切换后使用已保存的配置")
+
             if (ui.locked) {
                 Text("无法读取加密配置，请稍后重新打开应用。也可清空连接配置并重新填写，历史记录不受影响。")
                 TextButton(onClick = { reset = true }) { Text("重置连接配置") }
@@ -87,6 +154,20 @@ internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolea
                         TextButton(onClick = { vm.connect(true) },enabled = !ui.busy) { Text("获取模型") }
                         if (ui.models.isNotEmpty()) TextButton(onClick = { pick = true }) { Text("选择模型") }
                     }
+                }
+            }
+        }
+        if (!ui.locked) {
+            SettingsBlock {
+                Row(Modifier.fillMaxWidth().clickable { advanced = !advanced },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        SettingsHeading(Icons.Default.Tune, "高级参数", "系统提示词、流式生成和输出格式")
+                    }
+                    Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        if (advanced) "收起" else "展开")
+                }
+                if (advanced) {
                     OutlinedTextField(p.system,{ vm.profile(p.copy(system = it)) },Modifier.fillMaxWidth(),
                         label = { Text("自定义系统提示词（可选）") },minLines = 2)
                     OutlinedTextField(p.extra,{ vm.profile(p.copy(extra = it)) },Modifier.fillMaxWidth(),
@@ -102,21 +183,21 @@ internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolea
                                 label = { Text(format) },enabled = !ui.busy)
                         }
                     }
-                    Text("测试会发送一次简短模型请求，可能产生费用。",style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { vm.connect(false) },enabled = !ui.busy) { Text("测试连接") }
-                    Feedback(vm,ui)
-                    Button(onClick = vm::saveProfile,enabled = !ui.busy,modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("保存连接设置")
-                    }
-                    FlowRow {
-                        TextButton(onClick = vm::clearKey,enabled = !ui.busy) { Text("清除密钥") }
-                        TextButton(onClick = { remove = true },enabled = !ui.busy) { Text("删除配置") }
-                    }
+                }
+            }
+            SettingsBlock {
+                SettingsHeading(Icons.Default.NetworkCheck, "连接测试", "发送一次简短请求，可能产生费用")
+                TextButton(onClick = { vm.connect(false) },enabled = !ui.busy) { Text("测试连接") }
+                Feedback(vm,ui)
+                Button(onClick = vm::saveProfile,enabled = !ui.busy,modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("保存连接设置")
+                }
+                FlowRow {
+                    TextButton(onClick = vm::clearKey,enabled = !ui.busy) { Text("清除密钥") }
+                    TextButton(onClick = { remove = true },enabled = !ui.busy) { Text("删除配置") }
                 }
             }
         }
-        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
-        Text("提示词工坊 · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
     }
     if (pick) AlertDialog(onDismissRequest = { pick = false },title = { Text("选择模型") },

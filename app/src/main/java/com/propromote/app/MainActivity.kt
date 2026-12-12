@@ -46,19 +46,23 @@ private fun Workshop(vm: WorkshopViewModel) {
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val screen = ui.page
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.ready) { if (ui.ready) loaded = true }
     val historyState = rememberLazyListState()
-    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var stars by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val favoriteState = rememberLazyListState()
+    val settingsScroll = rememberScrollState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     val keyboardVisible by remember(ime,density) { derivedStateOf { ime.getBottom(density) > 0 } }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.persist() }
-    BackHandler(enabled = ui.cancellable || screen == Screen.HISTORY_DETAIL || screen == Screen.HISTORY || screen == Screen.SETTINGS) {
+    BackHandler(enabled = ui.cancellable || screen in listOf(Screen.HISTORY_DETAIL, Screen.FAVORITES, Screen.HISTORY, Screen.SETTINGS, Screen.CONNECTION)) {
         when {
             ui.cancellable -> vm.cancel()
-            screen == Screen.HISTORY_DETAIL -> vm.navigate(Screen.HISTORY)
+            screen == Screen.HISTORY_DETAIL -> vm.closeDetail()
+            screen == Screen.FAVORITES -> vm.navigate(Screen.HISTORY)
+            screen == Screen.CONNECTION -> vm.navigate(Screen.SETTINGS)
             else -> vm.work()
         }
     }
@@ -83,39 +87,55 @@ private fun Workshop(vm: WorkshopViewModel) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                AnimatedContent(targetState = screen, modifier = Modifier.fillMaxSize(), transitionSpec = {
-                    if (initialState == Screen.HISTORY && targetState == Screen.HISTORY_DETAIL) {
-                        (slideInHorizontally(tween(160)) { it / 3 } + fadeIn(tween(140))) togetherWith
-                            (slideOutHorizontally(tween(160)) { -it / 3 } + fadeOut(tween(140)))
-                    } else if (initialState == Screen.HISTORY_DETAIL && targetState == Screen.HISTORY) {
-                        (slideInHorizontally(tween(160)) { -it / 3 } + fadeIn(tween(140))) togetherWith
-                            (slideOutHorizontally(tween(160)) { it / 3 } + fadeOut(tween(140)))
-                    } else if (targetState == Screen.SETTINGS || targetState == Screen.HISTORY || initialState == Screen.SETTINGS || initialState == Screen.HISTORY || targetState == Screen.HISTORY_DETAIL || initialState == Screen.HISTORY_DETAIL) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (slideInHorizontally(tween(320)) { it / 3 } + fadeIn(tween(250))) togetherWith
-                            (slideOutHorizontally(tween(260)) { -it / 3 } + fadeOut(tween(200)))
-                    }
-                }, label = "卡片切换") { page ->
+                // Keep a fixed viewport. Tabs switch immediately and child pages slide from the edge.
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopStart,
+                    transitionSpec = {
+                        val forward = loaded && (targetState == Screen.HISTORY_DETAIL ||
+                            (initialState == Screen.HISTORY && targetState == Screen.FAVORITES) ||
+                            (initialState == Screen.SETTINGS && targetState == Screen.CONNECTION) ||
+                            (initialState == Screen.INPUT && targetState == Screen.EDIT) ||
+                            (initialState == Screen.EDIT && targetState == Screen.RESULT))
+                        val back = (initialState == Screen.HISTORY_DETAIL &&
+                            (targetState == Screen.FAVORITES || targetState == Screen.HISTORY)) ||
+                            (initialState == Screen.FAVORITES && targetState == Screen.HISTORY) ||
+                            (initialState == Screen.CONNECTION && targetState == Screen.SETTINGS)
+                        when {
+                            forward -> slideInHorizontally(tween(200)) { it } togetherWith fadeOut(tween(150))
+                            back -> fadeIn(tween(150)) togetherWith slideOutHorizontally(tween(200)) { it }
+                            else -> EnterTransition.None togetherWith ExitTransition.None
+                        }.using(null)
+                    }, label = "页面切换"
+                ) { page ->
                     when (page) {
                         Screen.INPUT -> InputScreen(vm,ui,keyboardVisible)
                         Screen.EDIT -> EditScreen(vm,ui,keyboardVisible)
                         Screen.RESULT -> ResultScreen(vm,ui,keyboardVisible) {
                             scope.launch { snackbar.showSnackbar("已复制") }
                         }
-                        Screen.SETTINGS -> SettingsScreen(vm,ui,keyboardVisible,themeColor,themeMode,
+                        Screen.SETTINGS -> SettingsScreen(vm,ui,settingsScroll,themeColor,themeMode,
                             { themeColor = it; prefs.edit().putString("theme_color",it).apply() },
                             { themeMode = it; prefs.edit().putString("theme_mode",it).apply() })
-                        Screen.HISTORY -> HistoryScreen(vm,ui,historyState,query,stars,
-                            { query = it },{ stars = it },keyboardVisible)
-                        Screen.HISTORY_DETAIL -> ui.detail?.let { DetailScreen(vm,ui,it) }
+                        Screen.CONNECTION -> ConnectionScreen(vm,ui,keyboardVisible)
+                        Screen.HISTORY -> HistoryScreen(vm,ui,historyState,false)
+                        Screen.FAVORITES -> HistoryScreen(vm,ui,favoriteState,true)
+                        Screen.HISTORY_DETAIL -> {
+                            val initial = remember { ui.detail }
+                            (ui.detail ?: initial)?.let { record ->
+                                DetailScreen(vm,ui,record) {
+                                    scope.launch { snackbar.showSnackbar("已复制") }
+                                }
+                            }
+                        }
                     }
                 }
                 if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !ui.busy && ui.ready) { vm.work() }
-                        FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.HISTORY_DETAIL), !ui.busy && ui.ready) { vm.navigate(Screen.HISTORY) }
-                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS, !ui.busy && ui.ready) { vm.navigate(Screen.SETTINGS) }
+                        FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.FAVORITES || screen == Screen.HISTORY_DETAIL), !ui.busy && ui.ready) { vm.navigate(Screen.HISTORY) }
+                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS || screen == Screen.CONNECTION, !ui.busy && ui.ready) { vm.navigate(Screen.SETTINGS) }
                     }
                 }
             }

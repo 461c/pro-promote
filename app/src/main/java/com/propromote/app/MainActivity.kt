@@ -66,7 +66,6 @@ class MainActivity : ComponentActivity() {
 }
 
 private val LocalCardHeaderColor = staticCompositionLocalOf { Color.Unspecified }
-private val LocalIconTileStrength = staticCompositionLocalOf { 0f }
 
 private enum class Screen { INPUT, EDIT, RESULT, SETTINGS, HISTORY, HISTORY_DETAIL }
 
@@ -155,8 +154,7 @@ private fun Workshop() {
     }
     MaterialTheme(colorScheme = colorScheme) {
     CompositionLocalProvider(
-        LocalCardHeaderColor provides if (dark) colorScheme.primaryContainer else lerp(colorScheme.primaryContainer, colorScheme.primary, .08f),
-        LocalIconTileStrength provides if (dark) .12f else .18f
+        LocalCardHeaderColor provides if (dark) colorScheme.primaryContainer else lerp(colorScheme.primaryContainer, colorScheme.primary, .08f)
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
@@ -179,7 +177,7 @@ private fun Workshop() {
                     Screen.INPUT -> Column(Modifier.fillMaxSize().padding(bottom = if (keyboardVisible) 0.dp else 84.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         PageHeading("提示词工坊")
                         Spacer(Modifier.height(20.dp))
-                        WritingCard(title = "输入你的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
+                        WritingCard(title = "输入你想优化的提示词", modifier = Modifier.fillMaxWidth().weight(1f), expandBody = true, text = input, onTextChange = { input = it }, hint = "写下你的想法…")
                         Spacer(Modifier.height(24.dp))
                         error?.let { ErrorText(it) }
                         CompleteButton(busy = busy, enabled = input.isNotBlank(), description = "扩充") {
@@ -272,11 +270,11 @@ private fun Workshop() {
                             }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
-                        Text("提示词工坊 · 2.0", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("提示词工坊 · 2.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
                     }
                     Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(historyScrollState).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PageHeading("记录")
+                        PageHeading("历史")
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
@@ -294,7 +292,7 @@ private fun Workshop() {
                         history.forEach { item ->
                             Surface(onClick = { detailHistoryId = item.id; screenName = Screen.HISTORY_DETAIL.name }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = lerp(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, LocalIconTileStrength.current)) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
+                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
                                     Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) { Text(historyDate(item.createdAt), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(item.preview, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, lineHeight = 22.sp) }
                                     Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -379,7 +377,7 @@ private fun PageHeading(title: String) {
 @Composable
 private fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(14.dp), color = lerp(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, LocalIconTileStrength.current)) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
         Spacer(Modifier.width(14.dp))
         Column { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }

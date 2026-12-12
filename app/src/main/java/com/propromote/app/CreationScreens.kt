@@ -66,7 +66,10 @@ private fun SentenceRow(text: String, active: Boolean, enabled: Boolean, toggle:
 
 @Composable
 internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean) {
-    val d by vm.draft.collectAsStateWithLifecycle()
+    val live by vm.draft.collectAsStateWithLifecycle()
+    val last = remember { mutableStateOf(live) }
+    if (ui.page == Screen.EDIT && live.parts.isNotEmpty()) SideEffect { last.value = live }
+    val d = if (ui.page == Screen.EDIT && live.parts.isNotEmpty()) live else last.value
     val state = rememberScrollState()
     LaunchedEffect(ui.cancellable, state.maxValue) {
         if (ui.cancellable && state.maxValue != Int.MAX_VALUE) state.animateScrollTo(state.maxValue)
@@ -74,7 +77,7 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
     Column(Modifier.fillMaxSize().verticalScroll(state)
         .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = if (keyboardVisible) 12.dp else 100.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        SectionCard("选择要修改的句子", Modifier.fillMaxWidth()) {
+        SectionCard("选择要修改的句子", Modifier.fillMaxWidth(), tokens = d.tokens) {
             Text(if (d.selected.isEmpty()) "点击选择句子，不选则修改全文" else "只修改选中的 ${d.selected.size} 句",
                 Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -105,8 +108,7 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
 }
 
 @Composable
-internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,copied: () -> Unit) {
-    val d by vm.draft.collectAsStateWithLifecycle()
+internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,d: Draft,copied: () -> Unit) {
     val result = remember(d.parts) { d.parts.fullText() }
     val ranges = remember(d.parts, ui.before) { changedRanges(ui.before, d.parts) }
     val underline = MaterialTheme.colorScheme.primary

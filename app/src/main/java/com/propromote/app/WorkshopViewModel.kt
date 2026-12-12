@@ -15,7 +15,7 @@ internal enum class Screen { INPUT, EDIT, RESULT, SETTINGS, CONNECTION, BACKUP, 
 internal enum class Task { IDLE, LOAD, GENERATE, CONNECT, SAVE }
 
 internal data class Ui(
-    val page: Screen = Screen.INPUT, val task: Task = Task.LOAD,
+    val tabEpoch: Int = 0, val adding: Boolean = false, val page: Screen = Screen.INPUT, val task: Task = Task.LOAD,
     val error: String? = null, val raw: String = "", val note: String = "",
     val settings: Settings = Settings(), val profile: Profile = Profile(), val models: List<String> = emptyList(),
     val detail: Detail? = null, val before: List<String> = emptyList(),
@@ -75,6 +75,12 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     fun navigate(page: Screen) {
         if (ui.value.busy) return
         _ui.update { it.copy(page = page, error = null, raw = "", note = "", detail = null) }
+    }
+    fun tab(page: Screen) {
+        if (ui.value.busy) return
+        val target = if (page == Screen.INPUT) screen(draft.value) else page
+        if (target == ui.value.page) return
+        _ui.update { it.copy(page = target, tabEpoch = it.tabEpoch + 1, error = null, raw = "", note = "", detail = null) }
     }
     fun work() = navigate(screen(draft.value))
     private var detailParent = Screen.HISTORY
@@ -144,20 +150,18 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(error = "请先在设置中保存 API 配置") }
                 return@action
             }
-            val started = SystemClock.elapsedRealtime()
             val owner = currentCoroutineContext().job
             val response = withContext(Dispatchers.Default) {
                 service.generate(profile,d.input,d.parts,d.selected,d.instruction) { text ->
                     if (owner.isActive) _preview.value = text
                 }
             }
-            val elapsed = SystemClock.elapsedRealtime() - started
             _ui.update { it.copy(task = Task.SAVE) }
             pending?.cancel()
             val next = io { history.saveGeneration(d,response.parts,response.tokens) }
             _draft.value = next
             _ui.update { it.copy(page = screen(next), before = d.parts,
-                note = if (next.result) "" else "${elapsed / 1000.0} 秒 · " + (response.tokens?.let { n -> "$n Tokens" } ?: "服务未返回用量")) }
+                note = "") }
         }
     }
 
@@ -230,13 +234,14 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun saveProfiles(s: Settings) = action(Task.SAVE) {
         io { settings.save(s) }
-        _ui.update { it.copy(settings = s,profile = s.current,models = emptyList(),note = "已保存 · ${s.current.name}") }
+        _ui.update { it.copy(adding = false,settings = s,profile = s.current,models = emptyList(),note = "已保存 · ${s.current.name}") }
     }
 
     fun switch(index: Int) = saveProfiles(ui.value.settings.copy(active = index))
     fun addProfile() {
         val list = ui.value.settings.profiles
-        saveProfiles(Settings(list + Profile(name = "连接 ${list.size+1}"),list.size))
+        _ui.update { it.copy(adding = true, profile = Profile(name = "连接 ${list.size+1}"),
+            models = emptyList(), note = "", error = null) }
     }
 
     fun removeProfile() {
@@ -266,16 +271,17 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val list = s.profiles.toMutableList()
-        list[s.active] = p.copy(name = p.name.trim(),base = p.base.trim(),model = p.model.trim(),
+        val index = if (ui.value.adding) { list.add(p); list.lastIndex } else s.active
+        list[index] = p.copy(name = p.name.trim(),base = p.base.trim(),model = p.model.trim(),
             key = p.key.trim(),extra = p.extra.trim().ifEmpty { "{}" })
-        saveProfiles(Settings(list,s.active))
+        saveProfiles(Settings(list,index))
     }
 
     fun connect(models: Boolean) = action(Task.CONNECT) {
         val p = ui.value.profile
         if (models) {
             val names = withContext(Dispatchers.IO) { api.models(p) }
-            _ui.update { it.copy(models = names,note = "获取到 ${names.size} 个模型") }
+            _ui.update { it.copy(models = names,note = if (names.isEmpty()) "未找到可选模型，请手动输入模型名称" else "") }
         } else {
             p.validate()
             val start = SystemClock.elapsedRealtime()

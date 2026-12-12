@@ -89,26 +89,35 @@ private fun Workshop(vm: WorkshopViewModel) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                key(ui.tabEpoch) {
+                val resultDraft = if (screen == Screen.RESULT) vm.draft.collectAsStateWithLifecycle().value else null
                 AnimatedContent(
-                    targetState = screen,
+                    targetState = screen to resultDraft,
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopStart,
                     transitionSpec = {
                         val direction = when {
                             !loaded -> 0
-                            targetState == Screen.HISTORY_DETAIL -> 1
-                            initialState == Screen.HISTORY_DETAIL -> -1
-                            initialState == Screen.HISTORY && targetState == Screen.FAVORITES -> 1
-                            initialState == Screen.FAVORITES && targetState == Screen.HISTORY -> -1
-                            initialState == Screen.SETTINGS && targetState.isSettingsChild -> 1
-                            initialState.isSettingsChild && targetState == Screen.SETTINGS -> -1
-                            initialState == Screen.INPUT && targetState == Screen.EDIT -> 1
-                            initialState == Screen.EDIT && targetState == Screen.RESULT -> 1
-                            initialState == Screen.RESULT && targetState == Screen.EDIT -> -1
+                            targetState.first == Screen.INPUT && (initialState.first == Screen.EDIT || initialState.first == Screen.RESULT) -> -2
+                            initialState.first == Screen.RESULT && targetState.first == Screen.RESULT -> -2
+                            targetState.first == Screen.HISTORY_DETAIL -> 1
+                            initialState.first == Screen.HISTORY_DETAIL -> -1
+                            initialState.first == Screen.HISTORY && targetState.first == Screen.FAVORITES -> 1
+                            initialState.first == Screen.FAVORITES && targetState.first == Screen.HISTORY -> -1
+                            initialState.first == Screen.SETTINGS && targetState.first.isSettingsChild -> 1
+                            initialState.first.isSettingsChild && targetState.first == Screen.SETTINGS -> -1
+                            initialState.first == Screen.INPUT && targetState.first == Screen.EDIT -> 1
+                            initialState.first == Screen.EDIT && targetState.first == Screen.RESULT -> 1
+                            initialState.first == Screen.RESULT && targetState.first == Screen.EDIT -> -1
                             else -> 0
                         }
                         if (direction == 0) {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else if (direction == -2) {
+                            val curve = CubicBezierEasing(.2f, 0f, 0f, 1f)
+                            val enter = slideInHorizontally(tween(310, easing = curve)) { -it / 2 } + fadeIn(tween(220))
+                            val exit = slideOutHorizontally(tween(270, easing = curve)) { it } + fadeOut(tween(210))
+                            (enter togetherWith exit).using(null)
                         } else {
                             // Material shared axis X. Fade through the surface, with no scaling.
                             val distance = direction * travel
@@ -121,10 +130,10 @@ private fun Workshop(vm: WorkshopViewModel) {
                         }
                     }, label = "页面切换"
                 ) { page ->
-                    when (page) {
+                    when (page.first) {
                         Screen.INPUT -> InputScreen(vm,ui,keyboardVisible)
                         Screen.EDIT -> EditScreen(vm,ui,keyboardVisible)
-                        Screen.RESULT -> ResultScreen(vm,ui,keyboardVisible) {
+                        Screen.RESULT -> ResultScreen(vm,ui,keyboardVisible,requireNotNull(page.second)) {
                             scope.launch { snackbar.showSnackbar("已复制") }
                         }
                         Screen.SETTINGS -> SettingsScreen(vm,ui,settingsScroll,themeColor,themeMode,
@@ -144,11 +153,12 @@ private fun Workshop(vm: WorkshopViewModel) {
                         }
                     }
                 }
+                }
                 if (!keyboardVisible) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !ui.busy && ui.ready) { vm.work() }
-                        FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.FAVORITES || screen == Screen.HISTORY_DETAIL), !ui.busy && ui.ready) { vm.navigate(Screen.HISTORY) }
-                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS || screen == Screen.CONNECTION || screen == Screen.BACKUP, !ui.busy && ui.ready) { vm.navigate(Screen.SETTINGS) }
+                        FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !ui.busy && ui.ready) { vm.tab(Screen.INPUT) }
+                        FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.FAVORITES || screen == Screen.HISTORY_DETAIL), !ui.busy && ui.ready) { vm.tab(Screen.HISTORY) }
+                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS || screen == Screen.CONNECTION || screen == Screen.BACKUP, !ui.busy && ui.ready) { vm.tab(Screen.SETTINGS) }
                     }
                 }
             }

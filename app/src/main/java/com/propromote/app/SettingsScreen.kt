@@ -107,57 +107,76 @@ internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Bo
         if (i < 0) vm.addProfile() else vm.switch(i)
     }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var manage by rememberSaveable { mutableStateOf(false) }
+    var fetching by rememberSaveable { mutableStateOf(false) }
+    var clear by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
+    val ready = p.base.isNotBlank() && p.key.isNotBlank()
+    LaunchedEffect(ui.task, ui.models, fetching) {
+        if (fetching && !ui.busy) {
+            pick = ui.models.isNotEmpty()
+            fetching = false
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.navigate(Screen.SETTINGS) }, enabled = !ui.busy) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
             }
-            Text("模型连接", style = MaterialTheme.typography.headlineSmall)
+            Text("模型连接", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            if (!ui.locked) TextButton(onClick = { manage = true }, enabled = !ui.busy) { Text("管理连接") }
         }
-        SettingsBlock {
-            SettingsHeading(Icons.Default.Cloud, "连接配置", "切换后使用已保存的配置")
-
-            if (ui.locked) {
-                Text("无法读取加密配置，请稍后重新打开应用。也可清空连接配置并重新填写，历史记录不受影响。")
-                TextButton(onClick = { reset = true }) { Text("重置连接配置") }
+        if (ui.locked) {
+            SettingsBlock {
+                Text("无法读取连接配置。重置后需要重新填写密钥，历史记录会保留。")
+                TextButton(onClick = { reset = true }) { Text("重置连接") }
                 Feedback(vm,ui)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ui.settings.profiles.forEachIndexed { index, profile ->
-                            FilterChip(selected = index == ui.settings.active,enabled = !ui.busy,
-                                onClick = { if (dirty) switchTo = index else activate(index) },
-                                label = { Text(profile.name) })
-                        }
-                        TextButton(onClick = { if (dirty) switchTo = -1 else activate(-1) },enabled = !ui.busy) { Text("＋ 新增") }
-                    }
-                    if (dirty) Text("当前修改尚未保存，创作仍使用已保存的配置。",style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(p.name,{ vm.profile(p.copy(name = it)) },Modifier.fillMaxWidth(),
-                        label = { Text("配置名称") },singleLine = true)
-                    OutlinedTextField(p.base,{ vm.profile(p.copy(base = it)) },Modifier.fillMaxWidth(),
-                        label = { Text("API 基础地址") },singleLine = true,keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    OutlinedTextField(p.key,{ vm.profile(p.copy(key = it)) },Modifier.fillMaxWidth(),
-                        label = { Text("API 密钥") },singleLine = true,visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    OutlinedTextField(p.model,{ vm.profile(p.copy(model = it)) },Modifier.fillMaxWidth(),
-                        label = { Text("模型名称") },singleLine = true)
-                    Row {
-                        TextButton(onClick = { vm.connect(true) },enabled = !ui.busy) { Text("获取模型") }
-                        if (ui.models.isNotEmpty()) TextButton(onClick = { pick = true }) { Text("选择模型") }
-                    }
-                }
             }
-        }
-        if (!ui.locked) {
+        } else {
+            SettingsBlock {
+                SettingsHeading(Icons.Default.Cloud, "1  连接服务", "使用服务商提供的地址和密钥")
+                OutlinedTextField(p.base,{ vm.profile(p.copy(base = it)) },Modifier.fillMaxWidth(),
+                    enabled = !ui.busy, label = { Text("服务地址") }, singleLine = true,
+                    placeholder = { Text("https://api.openai.com/v1") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                OutlinedTextField(p.key,{ vm.profile(p.copy(key = it)) },Modifier.fillMaxWidth(),
+                    enabled = !ui.busy, label = { Text("API 密钥") },singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            }
+            SettingsBlock {
+                SettingsHeading(Icons.Default.AutoAwesome, "2  选择模型", "从列表选择，或直接填写模型名称")
+                OutlinedTextField(p.model,{ vm.profile(p.copy(model = it)) },Modifier.fillMaxWidth(),
+                    enabled = !ui.busy, label = { Text("模型名称") },singleLine = true,
+                    trailingIcon = {
+                        TextButton(enabled = ready && !ui.busy, onClick = {
+                            keyboard.clearFocus()
+                            if (ui.models.isNotEmpty()) pick = true else {
+                                fetching = true
+                                vm.connect(true)
+                            }
+                        }) { Text(if (ui.models.isEmpty()) "获取列表" else "选择模型") }
+                    })
+                if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Feedback(vm,ui)
+                if (dirty && ui.note.isBlank()) Text("尚未保存 · ${p.name}", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { keyboard.clearFocus(); vm.connect(false) },
+                        enabled = ready && p.model.isNotBlank() && !ui.busy, modifier = Modifier.weight(1f)) { Text("测试连接") }
+                    Button(onClick = { keyboard.clearFocus(); vm.saveProfile() },
+                        enabled = !ui.busy, modifier = Modifier.weight(1.3f)) { Text("保存并使用") }
+                }
+                Text("测试为可选操作，可能产生少量费用。",style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             SettingsBlock {
                 Row(Modifier.fillMaxWidth().clickable { advanced = !advanced },
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        SettingsHeading(Icons.Default.Tune, "高级参数", "系统提示词、流式生成和输出格式")
+                        SettingsHeading(Icons.Default.Tune, "高级设置", "通常无需修改")
                     }
-                    Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        if (advanced) "收起" else "展开")
+                    Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "展开或收起")
                 }
                 if (advanced) {
                     OutlinedTextField(p.system,{ vm.profile(p.copy(system = it)) },Modifier.fillMaxWidth(),
@@ -177,20 +196,36 @@ internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Bo
                     }
                 }
             }
-            SettingsBlock {
-                SettingsHeading(Icons.Default.NetworkCheck, "连接测试", "发送一次简短请求，可能产生费用")
-                TextButton(onClick = { vm.connect(false) },enabled = !ui.busy) { Text("测试连接") }
-                Feedback(vm,ui)
-                Button(onClick = vm::saveProfile,enabled = !ui.busy,modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text("保存连接设置")
-                }
-                FlowRow {
-                    TextButton(onClick = vm::clearKey,enabled = !ui.busy) { Text("清除密钥") }
-                    TextButton(onClick = { remove = true },enabled = !ui.busy) { Text("删除配置") }
-                }
-            }
         }
         Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
+    }
+    if (manage) AlertDialog(onDismissRequest = { manage = false },title = { Text("管理连接") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ui.settings.profiles.forEachIndexed { index, profile ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        manage = false
+                        if (dirty || ui.adding) switchTo = index else activate(index)
+                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(profile.name,Modifier.weight(1f))
+                        if (index == ui.settings.active) Icon(Icons.Default.Check,"使用中")
+                    }
+                }
+                TextButton(onClick = {
+                    manage = false
+                    if (dirty || ui.adding) switchTo = -1 else activate(-1)
+                }) { Text("＋ 新增连接") }
+                HorizontalDivider()
+                OutlinedTextField(p.name,{ vm.profile(p.copy(name = it)) },Modifier.fillMaxWidth(),
+                    label = { Text("连接名称") },singleLine = true)
+                if (!ui.adding) Row {
+                    TextButton(onClick = { manage = false; clear = true }) { Text("清除密钥") }
+                    TextButton(onClick = { manage = false; remove = true }) { Text("删除连接",color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { manage = false }) { Text("返回配置") } })
+    if (clear) Confirm("清除密钥？","此连接需要重新填写密钥才能使用。","清除",{ clear = false }) {
+        clear = false; vm.clearKey()
     }
     if (pick) AlertDialog(onDismissRequest = { pick = false },title = { Text("选择模型") },
         text = {
@@ -199,7 +234,8 @@ internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Bo
                     Text(model,Modifier.fillMaxWidth().clickable { vm.profile(p.copy(model = model)); pick = false }.padding(14.dp))
                 }
             }
-        },confirmButton = { TextButton(onClick = { pick = false }) { Text("关闭") } })
+        },dismissButton = { TextButton(onClick = { pick = false; fetching = true; vm.connect(true) }) { Text("刷新列表") } },
+        confirmButton = { TextButton(onClick = { pick = false }) { Text("关闭") } })
     if (remove) Confirm("删除此连接？","已保存的密钥和模型设置将一起删除。","删除",{ remove = false }) {
         remove = false; vm.removeProfile()
     }

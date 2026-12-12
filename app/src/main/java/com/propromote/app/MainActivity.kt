@@ -91,24 +91,23 @@ private fun Workshop(vm: WorkshopViewModel) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 key(ui.tabEpoch) {
-                val resultDraft = if (screen == Screen.RESULT) vm.draft.collectAsStateWithLifecycle().value else null
                 AnimatedContent(
-                    targetState = screen to resultDraft,
+                    targetState = screen,
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopStart,
                     transitionSpec = {
                         val direction = when {
                             !loaded -> 0
-                            targetState.first == Screen.INPUT && (initialState.first == Screen.EDIT || initialState.first == Screen.RESULT) -> -2
-                            targetState.first == Screen.HISTORY_DETAIL -> 1
-                            initialState.first == Screen.HISTORY_DETAIL -> -1
-                            initialState.first == Screen.HISTORY && targetState.first == Screen.FAVORITES -> 1
-                            initialState.first == Screen.FAVORITES && targetState.first == Screen.HISTORY -> -1
-                            initialState.first == Screen.SETTINGS && targetState.first.isSettingsChild -> 1
-                            initialState.first.isSettingsChild && targetState.first == Screen.SETTINGS -> -1
-                            initialState.first == Screen.INPUT && targetState.first == Screen.EDIT -> 1
-                            initialState.first == Screen.EDIT && targetState.first == Screen.RESULT -> 1
-                            initialState.first == Screen.RESULT && targetState.first == Screen.EDIT -> -1
+                            targetState == Screen.INPUT && (initialState == Screen.EDIT || initialState == Screen.RESULT) -> -2
+                            targetState == Screen.HISTORY_DETAIL -> 1
+                            initialState == Screen.HISTORY_DETAIL -> -1
+                            initialState == Screen.HISTORY && targetState == Screen.FAVORITES -> 1
+                            initialState == Screen.FAVORITES && targetState == Screen.HISTORY -> -1
+                            initialState == Screen.SETTINGS && targetState.isSettingsChild -> 1
+                            initialState.isSettingsChild && targetState == Screen.SETTINGS -> -1
+                            initialState == Screen.INPUT && targetState == Screen.EDIT -> 1
+                            initialState == Screen.EDIT && targetState == Screen.RESULT -> 1
+                            initialState == Screen.RESULT && targetState == Screen.EDIT -> -1
                             else -> 0
                         }
                         if (direction == 0) {
@@ -130,10 +129,10 @@ private fun Workshop(vm: WorkshopViewModel) {
                         }
                     }, label = "页面切换"
                 ) { page ->
-                    when (page.first) {
+                    when (page) {
                         Screen.INPUT -> InputScreen(vm,ui,keyboardVisible)
                         Screen.EDIT -> EditScreen(vm,ui,keyboardVisible)
-                        Screen.RESULT -> ResultScreen(vm,ui,keyboardVisible,requireNotNull(page.second)) {
+                        Screen.RESULT -> ResultScreen(vm,ui,keyboardVisible,remember { vm.draft.value }) {
                             scope.launch { snackbar.showSnackbar("已复制") }
                         }
                         Screen.SETTINGS -> SettingsScreen(vm,ui,settingsScroll,themeColor,themeMode,

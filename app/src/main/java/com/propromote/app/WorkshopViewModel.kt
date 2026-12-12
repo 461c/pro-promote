@@ -141,9 +141,10 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reset() {
-        change(Draft())
-        _ui.update { it.copy(before = emptyList()) }
-        work()
+        if (ui.value.busy || ui.value.page !in listOf(Screen.EDIT, Screen.RESULT)) return
+        pending?.cancel()
+        _ui.update { it.copy(page = Screen.INPUT, before = emptyList(), error = null, raw = "", note = "") }
+        _draft.value = Draft()
         persist()
     }
     fun edit() {
@@ -165,6 +166,9 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(task = Task.SAVE) }
             pending?.cancel()
             val next = io { history.saveGeneration(d,response.parts,response.tokens) }
+            if (retainedDetail?.entry?.id == next.id) {
+                retainedDetail = io { history.detail(requireNotNull(next.id)) }
+            }
             _draft.value = next
             _ui.update { it.copy(page = screen(next), before = d.parts,
                 note = "") }
@@ -184,6 +188,18 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         detailParent = ui.value.page
         val detail = io { history.detail(id) }
         _ui.update { it.copy(page = Screen.HISTORY_DETAIL,detail = detail) }
+    }
+    fun continueLatest(detail: Detail) = action(Task.SAVE) {
+        pending?.cancel()
+        val next = io {
+            val entry = detail.entry
+            Draft(entry.original, detail.parts(entry.latest), id = entry.id, version = entry.latest)
+                .also { history.dao.save(SavedDraft(data = it.json())) }
+        }
+        historyPage = Screen.HISTORY_DETAIL
+        retainedDetail = detail
+        _draft.value = next
+        _ui.update { it.copy(page = Screen.EDIT, before = emptyList(), detail = null) }
     }
     fun toggleFavorite() = action(Task.SAVE) {
         val detail = ui.value.detail ?: return@action

@@ -47,8 +47,14 @@ internal fun InputScreen(vm: WorkshopViewModel,ui: Ui, keyboardVisible: Boolean)
 
 @Composable
 private fun Submit(vm: WorkshopViewModel, ui: Ui, enabled: Boolean, label: String) {
-    if (ui.cancellable) StopButton(vm)
-    else CompleteButton(ui.busy, enabled, if (ui.error == null) label else "重试", vm::generate)
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+        CompleteButton(ui.busy, enabled, if (ui.error == null) label else "重试") {
+            focus.clearFocus(force = true)
+            vm.generate()
+        }
+        if (ui.task == Task.GENERATE) StopButton(vm)
+    }
 }
 
 @Composable
@@ -69,6 +75,7 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
     val last = remember { mutableStateOf(live) }
     if (ui.page == Screen.EDIT && live.parts.isNotEmpty()) SideEffect { last.value = live }
     val d = if (ui.page == Screen.EDIT && live.parts.isNotEmpty()) live else last.value
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val state = rememberScrollState()
     LaunchedEffect(ui.cancellable, state.maxValue) {
         if (ui.cancellable && state.maxValue != Int.MAX_VALUE) state.animateScrollTo(state.maxValue)
@@ -84,6 +91,7 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
             val row: @Composable (Int, String) -> Unit = { index, sentence ->
                 SentenceRow(sentence, index in d.selected, !ui.busy) {
                     val current = vm.draft.value
+                    if (index !in current.parts.indices) return@SentenceRow
                     val selected = current.selected
                     vm.change(current.copy(selected = if (index in selected) selected - index else selected + index))
                 }
@@ -97,10 +105,10 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
             }
         }
         WritingCard("你想怎么修改？", Modifier.fillMaxWidth().heightIn(min = 185.dp), d.instruction,
-            { vm.change(vm.draft.value.copy(instruction = it)) }, "描述你希望进行的修改…", enabled = !ui.busy)
+            { if (vm.ui.value.page == Screen.EDIT) vm.change(vm.draft.value.copy(instruction = it)) }, "描述你希望进行的修改…", enabled = !ui.busy)
         if (ui.error != null || ui.note.isNotEmpty() || ui.cancellable) Feedback(vm,ui)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundAction("重来", Icons.Default.DeleteOutline, !ui.busy, vm::reset)
+            RoundAction("清空", Icons.Default.DeleteOutline, !ui.busy && ui.page == Screen.EDIT) { focus.clearFocus(force = true); vm.reset() }
             Submit(vm, ui, d.instruction.isNotBlank(), "完成")
         }
     }
@@ -109,7 +117,7 @@ internal fun EditScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Boolean)
 @Composable
 internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,d: Draft,copied: () -> Unit) {
     val result = remember(d.parts) { d.parts.fullText() }
-    val ranges = remember(d.parts, ui.before) { changedRanges(ui.before, d.parts) }
+    val ranges = remember(d.parts) { changedRanges(ui.before, d.parts) }
     val underline = MaterialTheme.colorScheme.primary
     var layout by remember(result) { mutableStateOf<TextLayoutResult?>(null) }
     val clipboard = LocalClipboardManager.current
@@ -124,6 +132,7 @@ internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,
                         val text = layout ?: return@drawBehind
                         // Each sentence begins on its own line. Draw only beneath its visible glyph runs.
                         for (range in ranges) {
+                            if (range.last >= text.layoutInput.text.length) continue
                             val first = text.getLineForOffset(range.first)
                             val last = text.getLineForOffset(range.last)
                             for (line in first..last) {
@@ -143,7 +152,7 @@ internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,verticalAlignment = Alignment.Top) {
             RoundAction("复制",Icons.Default.ContentCopy,!ui.busy) { clipboard.setText(AnnotatedString(result)); copied() }
             RoundAction("继续",Icons.Default.Refresh,!ui.busy,vm::edit)
-            RoundAction("重来",Icons.Default.DeleteOutline,!ui.busy,vm::reset)
+            RoundAction("清空",Icons.Default.DeleteOutline,!ui.busy && ui.page == Screen.RESULT,vm::reset)
         }
         Spacer(Modifier.weight(.12f))
     }

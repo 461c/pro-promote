@@ -95,6 +95,7 @@ internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,state: Laz
     val clipboard = LocalClipboardManager.current
     val entry = detail.entry
     val spacing = 16.dp
+    var confirmContinue by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(),state = state,contentPadding = PaddingValues(start = 22.dp,end = 22.dp,top = 22.dp,bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(spacing)) {
@@ -128,9 +129,16 @@ internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,state: Laz
                     clipboard.setText(AnnotatedString(detail.parts(entry.latest).fullText()))
                     copied()
                 }
+                RoundAction("继续", Icons.Default.Refresh, !ui.busy) {
+                    val draft = vm.draft.value
+                    if (draft.input.isNotBlank() || draft.parts.isNotEmpty()) confirmContinue = true
+                    else vm.continueLatest(detail)
+                }
             }
         }
     }
+    if (confirmContinue) Confirm("继续编辑？", "将用这条记录的最新结果替换当前草稿。","继续",
+        { confirmContinue = false }) { confirmContinue = false; vm.continueLatest(detail) }
     if (confirmDelete) Confirm("删除记录？","将同时删除所有版本。若正在编辑此记录，当前草稿也会清除。","删除",
         { confirmDelete = false }) { confirmDelete = false; vm.delete(entry.id) }
 }

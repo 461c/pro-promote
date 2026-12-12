@@ -96,6 +96,7 @@ private fun Workshop() {
     var error by remember { mutableStateOf<String?>(null) }
     var historyJson by remember { mutableStateOf(prefs.getString("history", "[]") ?: "[]") }
     val history = remember(historyJson) { parseHistory(historyJson) }
+    val historyScrollState = rememberScrollState()
     var currentHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -140,7 +141,7 @@ private fun Workshop() {
     }
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
     val baseColors = if (themeColor == "系统" && Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else appColors(themeColor, dark)
-    val colorScheme = if (dark) baseColors.copy(surface = Color.Black, background = Color.Black) else baseColors
+    val colorScheme = if (dark) baseColors.copy(surface = Color.Black, background = Color.Black) else baseColors.copy(surfaceContainerLow = lerp(baseColors.surfaceContainerLow, baseColors.primary, .07f))
     val activity = context as? ComponentActivity
     SideEffect {
         activity?.window?.let { window ->
@@ -242,7 +243,6 @@ private fun Workshop() {
                                         }
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                                 Text("显示模式", style = MaterialTheme.typography.titleSmall)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf("跟随系统", "浅色", "深色").forEach { mode -> FilterChip(selected = themeMode == mode, onClick = { themeMode = mode; prefs.edit().putString("theme_mode", mode).apply() }, label = { Text(mode) }, leadingIcon = if (themeMode == mode) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null) }
@@ -265,10 +265,10 @@ private fun Workshop() {
                             }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
-                        Text("提示词工坊 · 1.7", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("提示词工坊 · 1.8", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(if (keyboardVisible) 8.dp else 90.dp))
                     }
-                    Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Screen.HISTORY -> Column(Modifier.fillMaxSize().verticalScroll(historyScrollState).padding(horizontal = 22.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         PageHeading("记录")
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {

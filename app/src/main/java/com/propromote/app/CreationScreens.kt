@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextLayoutResult
@@ -142,7 +141,6 @@ internal fun ResultScreen(vm: WorkshopViewModel,ui: Ui,keyboardVisible: Boolean,
         Spacer(Modifier.height(18.dp))
         Feedback(vm,ui)
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,verticalAlignment = Alignment.Top) {
-            if (d.canUndo) RoundAction("返回", Icons.AutoMirrored.Filled.ArrowBack, !ui.busy, vm::undo)
             RoundAction("复制",Icons.Default.ContentCopy,!ui.busy) { clipboard.setText(AnnotatedString(result)); copied() }
             RoundAction("继续",Icons.Default.Refresh,!ui.busy,vm::edit)
             RoundAction("重来",Icons.Default.DeleteOutline,!ui.busy,vm::reset)

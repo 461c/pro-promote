@@ -8,9 +8,7 @@ import org.json.JSONObject
 internal data class Generation(val parts: List<String>, val tokens: Int?)
 
 internal class PromptService(private val api: ApiClient) {
-    private val capabilities = mutableMapOf<Pair<String,String>, Pair<Int,Boolean>>()
-
-    private val noStreamUsage = mutableSetOf<Pair<String,String>>()
+    private val capabilities = mutableMapOf<Pair<String,String>, Int>()
 
     private fun schema(partial: Boolean): JSONObject {
         val name = if (partial) "edits" else "sentences"
@@ -41,53 +39,41 @@ internal class PromptService(private val api: ApiClient) {
     }
 
     suspend fun generate(p: Profile, input: String, parts: List<String>, selected: Set<Int>,
-                         instruction: String, preview: (String) -> Unit): Generation {
+                         instruction: String): Generation {
         p.validate()
         require(selected.all { it in parts.indices }) { "所选片段已变化，请重新选择" }
         val key = p.base to p.model
         val cached = capabilities[key]
         val body = p.extraFields().put("model",p.model).put("messages",messages(p,input,parts,selected,instruction))
         val custom = body.has("response_format")
-        val customStream = body.has("stream_options")
+        body.remove("stream_options")
+        body.put("stream",false)
         var mode = when (p.format) {
             "Schema" -> 2
             "JSON" -> 1
             "提示词" -> 0
-            else -> cached?.first ?: 2
+            else -> cached ?: 2
         }
-        var stream = p.stream && cached?.second != false
-        val progress = SegmentPreview(selected.isNotEmpty())
         while (true) {
             currentCoroutineContext().ensureActive()
-            body.put("stream", stream)
-            if (!stream) body.remove("stream_options")
-            else if (!customStream && key !in noStreamUsage) {
-                body.put("stream_options",JSONObject().put("include_usage",true))
-            }
             if (!custom) when (mode) {
                 2 -> body.put("response_format",schema(selected.isNotEmpty()))
                 1 -> body.put("response_format",JSONObject().put("type","json_object"))
                 else -> body.remove("response_format")
             }
             val reply = try {
-                api.send(p,body) { progress.append(it)?.let(preview) }
+                api.send(p,body)
             } catch (e: HttpFailure) {
                 // Retry only explicit parameter rejections, never ambiguous transport failures.
                 if (e.status !in listOf(400,422)) throw e
                 when {
                     !custom && mode > 0 && p.format == "自动" &&
                         listOf("response_format","json_schema","json_object").any { it in e.rejected } -> mode--
-                    stream && !customStream && body.has("stream_options") &&
-                        ("stream_options" in e.rejected || "include_usage" in e.rejected) -> {
-                        body.remove("stream_options")
-                        noStreamUsage.add(key)
-                    }
-                    stream && !customStream && "stream" in e.rejected -> stream = false
                     else -> throw e
                 }
                 continue
             }
-            if (p.format == "自动" && !custom) capabilities[key] = mode to (stream || (!p.stream && cached?.second != false))
+            if (p.format == "自动" && !custom) capabilities[key] = mode
             if (reply.truncated) throw BadReply(reply.text, "模型输出被截断")
             if (reply.text.isBlank()) throw BadReply("", "模型未返回内容")
             return Generation(SentenceParser.parse(reply.text,parts,selected),reply.tokens)

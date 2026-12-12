@@ -46,48 +46,6 @@ internal object SentenceParser {
     } catch (_: Exception) { throw BadReply(raw) }
 }
 
-// Only publish complete array members. The final response is validated separately.
-internal class SegmentPreview(private val partial: Boolean) {
-    private var inArray = false
-    private var quoted = false
-    private var escape = false
-    private var depth = 0
-    private val token = StringBuilder()
-    private val header = StringBuilder()
-    private val key = if (partial) "\"edits\"" else "\"sentences\""
-    private val complete = mutableListOf<String>()
-
-    fun append(delta: String): String? {
-        val count = complete.size
-        for (c in delta) {
-            if (!inArray) {
-                if (c == '[' && (header.contains(key) || header.isBlank())) inArray = true
-                else if (header.length < 512) header.append(c)
-                continue
-            }
-            if (!quoted && depth == 0 && (c == ',' || c == ']')) {
-                val value = token.toString().trim()
-                token.clear()
-                runCatching {
-                    if (partial) JSONObject(value).getString("text")
-                    else JSONArray("[$value]").getString(0)
-                }.getOrNull()?.takeIf { it.isNotBlank() }?.let { complete.add(it) }
-                if (c == ']') break
-                continue
-            }
-            token.append(c)
-            when {
-                escape -> escape = false
-                quoted && c == '\\' -> escape = true
-                c == '"' -> quoted = !quoted
-                !quoted && c == '{' -> depth++
-                !quoted && c == '}' -> depth--
-            }
-        }
-        return if (count == complete.size) null else complete.takeLast(3).fullText().takeLast(600)
-    }
-}
-
 // Reserve exact matches first so moving one line does not highlight every following line.
 internal fun changedIndices(before: List<String>, after: List<String>): Set<Int> {
     if (before.isEmpty()) return emptySet()

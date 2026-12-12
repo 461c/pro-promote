@@ -20,7 +20,7 @@ import org.json.JSONObject
 internal data class Profile(
     val name: String = "默认", val base: String = "https://api.openai.com/v1",
     val key: String = "", val model: String = "", val extra: String = "{}",
-    val system: String = "", val stream: Boolean = true, val format: String = "自动"
+    val system: String = "", val format: String = "自动"
 ) {
     fun url(models: Boolean = false): HttpUrl {
         val u = base.trim().toHttpUrlOrNull()
@@ -106,40 +106,14 @@ internal class ApiClient(private val http: OkHttpClient = OkHttpClient.Builder()
         }
     }
 
-    suspend fun send(p: Profile, body: JSONObject, onDelta: (String) -> Unit): Reply {
+    suspend fun send(p: Profile, body: JSONObject): Reply {
         val req = request(p, false).post(body.toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         return execute(req) { r ->
-            val data = r.body!!.source()
-            val stream = r.header("Content-Type").orEmpty().contains("event-stream", true) ||
-                data.rangeEquals(0, okio.ByteString.of(100, 97, 116, 97, 58))
-            if (!stream) {
-                val obj = JSONObject(data.readUtf8())
-                val choice = obj.getJSONArray("choices").getJSONObject(0)
-                val content = choice.getJSONObject("message").opt("content") as? String
-                Reply(content.orEmpty(), usage(obj), choice.optString("finish_reason") == "length")
-            } else {
-                val sb = StringBuilder()
-                var tokens: Int? = null
-                var finish = ""
-                var done = false
-                while (true) {
-                    val line = data.readUtf8Line() ?: break
-                    if (!line.startsWith("data:")) continue
-                    val event = line.substring(5).trim()
-                    if (event == "[DONE]") { done = true; break }
-                    if (event.isBlank()) continue
-                    val obj = JSONObject(event)
-                    if (obj.has("error")) throw IOException("stream error")
-                    tokens = usage(obj) ?: tokens
-                    val choice = obj.optJSONArray("choices")?.optJSONObject(0) ?: continue
-                    (choice.opt("finish_reason") as? String)?.let { finish = it }
-                    val delta = choice.optJSONObject("delta")?.opt("content") as? String ?: continue
-                    sb.append(delta)
-                    onDelta(delta)
-                }
-                Reply(sb.toString(), tokens, finish == "length" || (!done && finish.isEmpty()))
-            }
+            val obj = JSONObject(r.body!!.string())
+            val choice = obj.getJSONArray("choices").getJSONObject(0)
+            val content = choice.getJSONObject("message").opt("content") as? String
+            Reply(content.orEmpty(), usage(obj), choice.optString("finish_reason") == "length")
         }
     }
 

@@ -51,6 +51,7 @@ private fun Workshop(vm: WorkshopViewModel) {
     LaunchedEffect(ui.ready) { if (ui.ready) loaded = true }
     val historyState = rememberLazyListState()
     val favoriteState = rememberLazyListState()
+    val detailScroll = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val settingsScroll = rememberScrollState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -99,7 +100,6 @@ private fun Workshop(vm: WorkshopViewModel) {
                         val direction = when {
                             !loaded -> 0
                             targetState.first == Screen.INPUT && (initialState.first == Screen.EDIT || initialState.first == Screen.RESULT) -> -2
-                            initialState.first == Screen.RESULT && targetState.first == Screen.RESULT -> -2
                             targetState.first == Screen.HISTORY_DETAIL -> 1
                             initialState.first == Screen.HISTORY_DETAIL -> -1
                             initialState.first == Screen.HISTORY && targetState.first == Screen.FAVORITES -> 1
@@ -146,8 +146,10 @@ private fun Workshop(vm: WorkshopViewModel) {
                         Screen.HISTORY_DETAIL -> {
                             val initial = remember { ui.detail }
                             (ui.detail ?: initial)?.let { record ->
-                                DetailScreen(vm,ui,record) {
-                                    scope.launch { snackbar.showSnackbar("已复制") }
+                                detailScroll.SaveableStateProvider(record.entry.id) {
+                                    DetailScreen(vm,ui,record,rememberLazyListState()) {
+                                        scope.launch { snackbar.showSnackbar("已复制") }
+                                    }
                                 }
                             }
                         }

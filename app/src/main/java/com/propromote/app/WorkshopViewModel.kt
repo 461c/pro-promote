@@ -34,8 +34,6 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     val ui = _ui.asStateFlow()
     private val _draft = MutableStateFlow(Draft())
     val draft = _draft.asStateFlow()
-    private val _preview = MutableStateFlow("")
-    val preview = _preview.asStateFlow()
     private val dbLock = Mutex()
     private var pending: Job? = null
     private var job: Job? = null
@@ -76,11 +74,23 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         if (ui.value.busy) return
         _ui.update { it.copy(page = page, error = null, raw = "", note = "", detail = null) }
     }
+    private var historyPage = Screen.HISTORY
+    private var retainedDetail: Detail? = null
+
     fun tab(page: Screen) {
         if (ui.value.busy) return
-        val target = if (page == Screen.INPUT) screen(draft.value) else page
+        val current = ui.value
+        if (current.page in listOf(Screen.HISTORY,Screen.FAVORITES,Screen.HISTORY_DETAIL)) {
+            historyPage = current.page
+            retainedDetail = current.detail
+        }
+        val target = when (page) {
+            Screen.INPUT -> screen(draft.value)
+            Screen.HISTORY -> historyPage
+            else -> page
+        }
         if (target == ui.value.page) return
-        _ui.update { it.copy(page = target, tabEpoch = it.tabEpoch + 1, error = null, raw = "", note = "", detail = null) }
+        _ui.update { it.copy(page = target, tabEpoch = it.tabEpoch + 1, error = null, raw = "", note = "", detail = if (target == Screen.HISTORY_DETAIL) retainedDetail else null) }
     }
     fun work() = navigate(screen(draft.value))
     private var detailParent = Screen.HISTORY
@@ -98,7 +108,6 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
                     else networkMessage(e)
                 _ui.update { it.copy(error = error,raw = (e as? BadReply)?.raw.orEmpty()) }
             } finally {
-                _preview.value = ""
                 _ui.update { it.copy(task = Task.IDLE) }
             }
         }
@@ -150,11 +159,8 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(error = "请先在设置中保存 API 配置") }
                 return@action
             }
-            val owner = currentCoroutineContext().job
             val response = withContext(Dispatchers.Default) {
-                service.generate(profile,d.input,d.parts,d.selected,d.instruction) { text ->
-                    if (owner.isActive) _preview.value = text
-                }
+                service.generate(profile,d.input,d.parts,d.selected,d.instruction)
             }
             _ui.update { it.copy(task = Task.SAVE) }
             pending?.cancel()
@@ -174,38 +180,10 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         return parts(id,history.dao.version(id,d.version).parent)
     }
 
-    private suspend fun openDraft(d: Draft) {
-        pending?.cancel()
-        val before = io {
-            val old = previous(d)
-            history.dao.save(SavedDraft(data = d.json()))
-            old
-        }
-        _draft.value = d
-        _ui.update { it.copy(page = screen(d),before = before,detail = null) }
-    }
-
-    fun undo() {
-        val d = draft.value
-        val id = d.id ?: return
-        if (!d.canUndo || d.version == 0) return
-        action(Task.SAVE) {
-            val next = io {
-                val number = history.dao.version(id,d.version).parent
-                d.restored(number, parts(id,number))
-            }
-            openDraft(next)
-        }
-    }
-
     fun openDetail(id: String) = action(Task.SAVE) {
         detailParent = ui.value.page
         val detail = io { history.detail(id) }
         _ui.update { it.copy(page = Screen.HISTORY_DETAIL,detail = detail) }
-    }
-    fun resume(detail: Detail, number: Int) = action(Task.SAVE) {
-        val parts = withContext(Dispatchers.Default) { detail.parts(number) }
-        openDraft(Draft(detail.entry.original,parts,id = detail.entry.id,version = number))
     }
     fun toggleFavorite() = action(Task.SAVE) {
         val detail = ui.value.detail ?: return@action
@@ -288,7 +266,7 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
             val body = p.extraFields().put("model",p.model).put("stream",false)
                 .put("messages",org.json.JSONArray().put(JSONObject().put("role","user").put("content","Reply OK.")))
             body.remove("stream_options")
-            val response = withContext(Dispatchers.IO) { api.send(p,body) {} }
+            val response = withContext(Dispatchers.IO) { api.send(p,body) }
             require(response.text.isNotBlank()) { "模型未返回内容" }
             _ui.update { it.copy(note = "连接成功 · ${SystemClock.elapsedRealtime()-start} ms" +
                 (response.tokens?.let { n -> " · $n Tokens" } ?: "")) }

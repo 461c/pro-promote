@@ -91,13 +91,12 @@ internal fun HistoryScreen(vm: WorkshopViewModel, ui: Ui, state: LazyListState, 
 }
 
 @Composable
-internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,copied: () -> Unit) {
+internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,state: LazyListState,copied: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val entry = detail.entry
     val spacing = 16.dp
     var confirmDelete by remember { mutableStateOf(false) }
-    var resume by remember { mutableStateOf<Int?>(null) }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(start = 22.dp,end = 22.dp,top = 22.dp,bottom = 100.dp),
+    LazyColumn(Modifier.fillMaxSize(),state = state,contentPadding = PaddingValues(start = 22.dp,end = 22.dp,top = 22.dp,bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(spacing)) {
         item {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
@@ -129,39 +128,11 @@ internal fun DetailScreen(vm: WorkshopViewModel,ui: Ui,detail: Detail,copied: ()
                     clipboard.setText(AnnotatedString(detail.parts(entry.latest).fullText()))
                     copied()
                 }
-                RoundAction("继续", Icons.Default.Refresh, !ui.busy) { resume = entry.latest }
             }
         }
     }
     if (confirmDelete) Confirm("删除记录？","将同时删除所有版本。若正在编辑此记录，当前草稿也会清除。","删除",
         { confirmDelete = false }) { confirmDelete = false; vm.delete(entry.id) }
-    resume?.let { n ->
-        AlertDialog(onDismissRequest = { resume = null }, title = { Text("继续编辑？") },
-            text = {
-                Column {
-                    Text("将替换当前创作草稿，已保存的历史版本仍会保留。")
-                    if (entry.latest > 0) {
-                        LazyColumn(Modifier.heightIn(max = 220.dp)) {
-                            items(entry.latest + 1) { i ->
-                                val number = entry.latest - i
-                                Row(Modifier.fillMaxWidth().clickable { resume = number }.padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(selected = number == n, onClick = null)
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(when (number) {
-                                        entry.latest -> "最新版本"
-                                        0 -> if (entry.legacy) "保存的结果" else "扩充结果"
-                                        else -> "第 $number 次修改"
-                                    })
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { resume = null; vm.resume(detail,n) }) { Text("继续") } },
-            dismissButton = { TextButton(onClick = { resume = null }) { Text("取消") } })
-    }
 }
 
 @Composable

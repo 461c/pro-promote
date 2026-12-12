@@ -45,7 +45,7 @@ internal class SettingsRepository(context: Context) {
         return Settings(List(list.length()) { i ->
             val p = list.getJSONObject(i)
             Profile(p.getString("name"),p.getString("base"),p.getString("key"),p.getString("model"),
-                p.getString("extra"),p.optString("system",""),p.optBoolean("stream",true),p.optString("format","自动"))
+                p.getString("extra"),p.optString("system",""),p.optString("format","自动"))
         }, obj.getInt("active"))
     }
 
@@ -54,7 +54,7 @@ internal class SettingsRepository(context: Context) {
         settings.profiles.forEach { p ->
             list.put(JSONObject().put("name",p.name).put("base",p.base).put("key",p.key)
                 .put("model",p.model).put("extra",p.extra).put("system",p.system)
-                .put("stream",p.stream).put("format",p.format))
+                .put("format",p.format))
         }
         val payload = JSONObject().put("profiles", list).put("active",settings.active).toString()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

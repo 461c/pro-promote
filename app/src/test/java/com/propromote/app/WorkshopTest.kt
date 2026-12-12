@@ -27,13 +27,9 @@ class WorkshopTest {
         }
     }
 
-    @Test fun parseWrappedAndStreamed() {
+    @Test fun parseWrapped() {
         val raw = """{"sentences":["A,\"B","C"]}"""
         assertEquals(listOf("A,\"B","C"),SentenceParser.parse("前言\n$raw\n尾注",source,emptySet()))
-        val parser = SegmentPreview(false)
-        assertNull(parser.append("""{"sentences":["A,"""))
-        assertEquals("A,\"B",parser.append("""\"B","C"""))
-        assertEquals("A,\"B\nC",parser.append(""""]}"""))
     }
 
     @Test fun migrateAndRoundTrip() {
@@ -53,7 +49,7 @@ class WorkshopTest {
     }
 
     @Test fun restoreDraft() {
-        val d = Draft("输入",source,setOf(1),"修改","x",2,listOf(3))
+        val d = Draft("输入",source,setOf(1),"修改","x",2)
         assertEquals(d,Draft.read(d.json()))
     }
 
@@ -75,13 +71,14 @@ class WorkshopTest {
         }
     }
 
-    @Test fun downgradeThenReadStream() = withServer { server, service ->
+    @Test fun downgradeThenReadJson() = withServer { server, service ->
         server.enqueue(MockResponse().setResponseCode(400).setBody("unsupported response_format"))
         server.enqueue(MockResponse().setResponseCode(422).setBody("unsupported json_object"))
-        val chunk = """{"choices":[{"delta":{"content":"{\"sentences\":[\"OK\"]}"}}]}"""
-        server.enqueue(MockResponse().setHeader("Content-Type","text/event-stream")
-            .setBody("data: $chunk\n\ndata: {\"usage\":{\"total_tokens\":9},\"choices\":[]}\n\ndata: [DONE]\n\n"))
-        val result = service.generate(profile,"test",emptyList(),emptySet(),"") {}
+        val message = JSONObject().put("content","""{"sentences":["OK"]}""")
+        val reply = JSONObject().put("choices",JSONArray().put(JSONObject().put("message",message)))
+            .put("usage",JSONObject().put("total_tokens",9))
+        server.enqueue(MockResponse().setBody(reply.toString()))
+        val result = service.generate(profile,"test",emptyList(),emptySet(),"")
         assertEquals(listOf("OK"),result.parts)
         assertEquals(9,result.tokens)
         val bodies = List(3) { JSONObject(server.takeRequest().body.readUtf8()) }
@@ -92,7 +89,7 @@ class WorkshopTest {
 
     @Test fun noRetryOnUncertainFailure() = withServer { server, service ->
         server.enqueue(MockResponse().setResponseCode(503))
-        val error = runCatching { service.generate(profile,"test",emptyList(),emptySet(),"") {} }.exceptionOrNull()
+        val error = runCatching { service.generate(profile,"test",emptyList(),emptySet(),"") }.exceptionOrNull()
         assertTrue(error is HttpFailure)
         assertEquals(1,server.requestCount)
     }
@@ -108,16 +105,6 @@ class WorkshopTest {
         val messages = PromptService(ApiClient()).messages(profile,"",source,emptySet(),"润色")
         assertTrue(messages.getJSONObject(0).getString("content").contains("完整提示词"))
         assertEquals(listOf("新版"),SentenceParser.parse("""{"sentences":["新版"]}""",source,emptySet()))
-    }
-
-    @Test fun undoOnceEvenWhenParentIsAnotherRevision() {
-        val d = Draft("输入", source, id = "work", version = 4, result = true, tokens = 63, previousTokens = 32)
-        val restored = Draft.read(d.json()).restored(2, listOf("旧版"))
-        val reopened = Draft.read(restored.json())
-        assertEquals(32,reopened.tokens)
-        assertFalse(reopened.canUndo)
-        assertThrows(IllegalArgumentException::class.java) { reopened.restored(1,source) }
-        assertTrue(Draft("输入",source,version = 5,result = true).canUndo)
     }
 
     @Test fun underlineOffsetsFollowCopiedText() {

@@ -33,7 +33,7 @@ internal fun FloatingNavItem(label: String, icon: androidx.compose.ui.graphics.v
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer) {
         Row(Modifier.height(54.dp).padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = label)
-            if (selected) {
+            AnimatedVisibility(visible = selected, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                 Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
@@ -120,11 +120,7 @@ internal fun Feedback(vm: WorkshopViewModel, ui: Ui) {
         Text(ui.raw.take(350), maxLines = 4, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = { clipboard.setText(AnnotatedString(ui.raw)) }) { Text("复制原始回复") }
     }
-    if (ui.cancellable) {
-        val preview by vm.preview.collectAsStateWithLifecycle()
-        if (preview.isNotBlank()) Text(preview, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (ui.task == Task.CONNECT) StopButton(vm)
-    }
+    if (ui.task == Task.CONNECT) StopButton(vm)
 }
 
 @Composable

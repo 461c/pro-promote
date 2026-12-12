@@ -183,10 +183,6 @@ internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Bo
                         label = { Text("自定义系统提示词（可选）") },minLines = 2)
                     OutlinedTextField(p.extra,{ vm.profile(p.copy(extra = it)) },Modifier.fillMaxWidth(),
                         label = { Text("附加 JSON 字段") },minLines = 2)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("流式生成",Modifier.weight(1f))
-                        Switch(p.stream,{ vm.profile(p.copy(stream = it)) },enabled = !ui.busy)
-                    }
                     Text("结构化输出",style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("自动","Schema","JSON","提示词").forEach { format ->

@@ -136,7 +136,7 @@ internal class HistoryRepository(private val context: Context) {
                 dao.update(id,number,preview,time)
             }
             Draft(draft.input,newParts,id = id,version = number,result = number > 0,
-                tokens = tokens, previousTokens = draft.tokens)
+                tokens = tokens)
                 .also { dao.save(SavedDraft(data = it.json())) }
         })
         return next

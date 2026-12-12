@@ -87,3 +87,18 @@ internal class SegmentPreview(private val partial: Boolean) {
         return if (count == complete.size) null else complete.takeLast(3).fullText().takeLast(600)
     }
 }
+
+// Reserve exact matches first so moving one line does not highlight every following line.
+internal fun changedIndices(before: List<String>, after: List<String>): Set<Int> {
+    if (before.isEmpty()) return emptySet()
+    val remaining = before.indices.filter { before[it] != after.getOrNull(it) }
+        .groupingBy { before[it] }.eachCount().toMutableMap()
+    return after.indices.filterTo(mutableSetOf()) { index ->
+        val line = after[index]
+        if (before.getOrNull(index) == line) false else {
+            val count = remaining[line] ?: 0
+            if (count > 0) remaining[line] = count - 1
+            count == 0
+        }
+    }
+}

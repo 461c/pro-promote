@@ -96,4 +96,17 @@ class WorkshopTest {
         assertTrue(error is HttpFailure)
         assertEquals(1,server.requestCount)
     }
+
+    @Test fun highlightChangesWithoutMarkingShiftedLines() {
+        assertEquals(setOf(1),changedIndices(source,listOf("重复","替换","末段")))
+        assertEquals(setOf(0),changedIndices(source,listOf("新增")+source))
+        assertEquals(emptySet<Int>(),changedIndices(source,listOf("重复","末段")))
+        assertEquals(emptySet<Int>(),changedIndices(emptyList(),source))
+    }
+
+    @Test fun noSelectionEditsWholePrompt() {
+        val messages = PromptService(ApiClient()).messages(profile,"",source,emptySet(),"润色")
+        assertTrue(messages.getJSONObject(0).getString("content").contains("完整提示词"))
+        assertEquals(listOf("新版"),SentenceParser.parse("""{"sentences":["新版"]}""",source,emptySet()))
+    }
 }

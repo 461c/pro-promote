@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-internal enum class Screen { INPUT, EDIT, RESULT, SETTINGS, CONNECTION, HISTORY, FAVORITES, HISTORY_DETAIL }
+internal enum class Screen { INPUT, EDIT, RESULT, SETTINGS, CONNECTION, BACKUP, HISTORY, FAVORITES, HISTORY_DETAIL }
 internal enum class Task { IDLE, LOAD, GENERATE, CONNECT, SAVE }
 
 internal data class Ui(
@@ -101,7 +101,7 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
     fun cancel() {
         if (ui.value.cancellable) {
             job?.cancel()
-            _ui.update { it.copy(note = "已停止，原文已保留") }
+            _ui.update { it.copy(note = "已中止，原文已保留") }
         }
     }
 
@@ -181,14 +181,14 @@ internal class WorkshopViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(page = screen(d),before = before,detail = null) }
     }
 
-    fun step(redo: Boolean) {
+    fun undo() {
         val d = draft.value
         val id = d.id ?: return
+        if (d.version == 0) return
         action(Task.SAVE) {
             val next = io {
-                val number = if (redo) d.redo.last() else history.dao.version(id,d.version).parent
-                Draft(d.input,parts(id,number),id = id,version = number,result = true,
-                    redo = if (redo) d.redo.dropLast(1) else d.redo + d.version)
+                val number = history.dao.version(id,d.version).parent
+                Draft(d.input, parts(id,number), id = id, version = number, result = true)
             }
             openDraft(next)
         }

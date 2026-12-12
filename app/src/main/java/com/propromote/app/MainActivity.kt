@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -54,15 +55,16 @@ private fun Workshop(vm: WorkshopViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val travel = with(density) { 32.dp.roundToPx() }
     val ime = WindowInsets.ime
     val keyboardVisible by remember(ime,density) { derivedStateOf { ime.getBottom(density) > 0 } }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.persist() }
-    BackHandler(enabled = ui.cancellable || screen in listOf(Screen.HISTORY_DETAIL, Screen.FAVORITES, Screen.HISTORY, Screen.SETTINGS, Screen.CONNECTION)) {
+    BackHandler(enabled = ui.cancellable || screen in listOf(Screen.HISTORY_DETAIL, Screen.FAVORITES, Screen.HISTORY, Screen.SETTINGS, Screen.CONNECTION, Screen.BACKUP)) {
         when {
             ui.cancellable -> vm.cancel()
             screen == Screen.HISTORY_DETAIL -> vm.closeDetail()
             screen == Screen.FAVORITES -> vm.navigate(Screen.HISTORY)
-            screen == Screen.CONNECTION -> vm.navigate(Screen.SETTINGS)
+            screen == Screen.CONNECTION || screen == Screen.BACKUP -> vm.navigate(Screen.SETTINGS)
             else -> vm.work()
         }
     }
@@ -87,26 +89,36 @@ private fun Workshop(vm: WorkshopViewModel) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                // Keep a fixed viewport. Tabs switch immediately and child pages slide from the edge.
                 AnimatedContent(
                     targetState = screen,
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopStart,
                     transitionSpec = {
-                        val forward = loaded && (targetState == Screen.HISTORY_DETAIL ||
-                            (initialState == Screen.HISTORY && targetState == Screen.FAVORITES) ||
-                            (initialState == Screen.SETTINGS && targetState == Screen.CONNECTION) ||
-                            (initialState == Screen.INPUT && targetState == Screen.EDIT) ||
-                            (initialState == Screen.EDIT && targetState == Screen.RESULT))
-                        val back = (initialState == Screen.HISTORY_DETAIL &&
-                            (targetState == Screen.FAVORITES || targetState == Screen.HISTORY)) ||
-                            (initialState == Screen.FAVORITES && targetState == Screen.HISTORY) ||
-                            (initialState == Screen.CONNECTION && targetState == Screen.SETTINGS)
-                        when {
-                            forward -> slideInHorizontally(tween(200)) { it } togetherWith fadeOut(tween(150))
-                            back -> fadeIn(tween(150)) togetherWith slideOutHorizontally(tween(200)) { it }
-                            else -> EnterTransition.None togetherWith ExitTransition.None
-                        }.using(null)
+                        val direction = when {
+                            !loaded -> 0
+                            targetState == Screen.HISTORY_DETAIL -> 1
+                            initialState == Screen.HISTORY_DETAIL -> -1
+                            initialState == Screen.HISTORY && targetState == Screen.FAVORITES -> 1
+                            initialState == Screen.FAVORITES && targetState == Screen.HISTORY -> -1
+                            initialState == Screen.SETTINGS && targetState.isSettingsChild -> 1
+                            initialState.isSettingsChild && targetState == Screen.SETTINGS -> -1
+                            initialState == Screen.INPUT && targetState == Screen.EDIT -> 1
+                            initialState == Screen.EDIT && targetState == Screen.RESULT -> 1
+                            initialState == Screen.RESULT && targetState == Screen.EDIT -> -1
+                            else -> 0
+                        }
+                        if (direction == 0) {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else {
+                            // Material shared axis X. Fade through the surface, with no scaling.
+                            val distance = direction * travel
+                            val motion = CubicBezierEasing(.2f, 0f, 0f, 1f)
+                            val enter = slideInHorizontally(tween(300, easing = motion)) { distance } +
+                                fadeIn(tween(195, delayMillis = 90, easing = motion))
+                            val exit = slideOutHorizontally(tween(300, easing = motion)) { -distance } +
+                                fadeOut(tween(95, easing = CubicBezierEasing(.3f, 0f, 1f, 1f)))
+                            (enter togetherWith exit).using(null)
+                        }
                     }, label = "页面切换"
                 ) { page ->
                     when (page) {
@@ -118,6 +130,7 @@ private fun Workshop(vm: WorkshopViewModel) {
                         Screen.SETTINGS -> SettingsScreen(vm,ui,settingsScroll,themeColor,themeMode,
                             { themeColor = it; prefs.edit().putString("theme_color",it).apply() },
                             { themeMode = it; prefs.edit().putString("theme_mode",it).apply() })
+                        Screen.BACKUP -> BackupScreen(vm,ui)
                         Screen.CONNECTION -> ConnectionScreen(vm,ui,keyboardVisible)
                         Screen.HISTORY -> HistoryScreen(vm,ui,historyState,false)
                         Screen.FAVORITES -> HistoryScreen(vm,ui,favoriteState,true)
@@ -135,7 +148,7 @@ private fun Workshop(vm: WorkshopViewModel) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         FloatingNavItem("创作", Icons.Default.Edit, screen == Screen.INPUT || screen == Screen.EDIT || screen == Screen.RESULT, !ui.busy && ui.ready) { vm.work() }
                         FloatingNavItem("历史", Icons.Default.History, (screen == Screen.HISTORY || screen == Screen.FAVORITES || screen == Screen.HISTORY_DETAIL), !ui.busy && ui.ready) { vm.navigate(Screen.HISTORY) }
-                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS || screen == Screen.CONNECTION, !ui.busy && ui.ready) { vm.navigate(Screen.SETTINGS) }
+                        FloatingNavItem("设置", Icons.Default.Settings, screen == Screen.SETTINGS || screen == Screen.CONNECTION || screen == Screen.BACKUP, !ui.busy && ui.ready) { vm.navigate(Screen.SETTINGS) }
                     }
                 }
             }
@@ -148,3 +161,7 @@ private fun Workshop(vm: WorkshopViewModel) {
         }
         }
 }
+
+
+private val Screen.isSettingsChild: Boolean
+    get() = this == Screen.CONNECTION || this == Screen.BACKUP

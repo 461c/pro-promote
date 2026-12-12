@@ -33,12 +33,6 @@ import androidx.compose.ui.unit.dp
 internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,scroll: ScrollState,themeColor: String,
                             themeMode: String,colorChange: (String) -> Unit,modeChange: (String) -> Unit) {
     val context = LocalContext.current
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        it?.let { uri -> vm.backup(uri,false) }
-    }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        it?.let { uri -> vm.backup(uri,true) }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         PageHeading("设置")
@@ -76,17 +70,15 @@ internal fun SettingsScreen(vm: WorkshopViewModel,ui: Ui,scroll: ScrollState,the
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SettingsBlock {
-            SettingsHeading(Icons.Default.Folder, "历史备份", "包含全部历史和收藏，不含密钥")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { importer.launch(arrayOf("application/json","text/plain")) },
-                    enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text("导入") }
-                FilledTonalButton(onClick = { export.launch("提示词工坊-历史.json") },
-                    enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text("导出") }
+        Surface(onClick = { vm.navigate(Screen.BACKUP) }, enabled = !ui.busy,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.Folder, "历史备份", "导入或导出历史记录和收藏")
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("导入会追加记录。导出文件为明文，请妥善保管。", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Feedback(vm,ui)
         }
         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/pro-promote"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("项目仓库") }
         Text("提示词工坊 · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -218,5 +210,41 @@ internal fun ConnectionScreen(vm: WorkshopViewModel, ui: Ui, keyboardVisible: Bo
         Confirm("放弃未保存的修改？","切换配置将丢弃当前编辑。","切换",{ switchTo = null }) {
             switchTo = null; activate(i)
         }
+    }
+}
+
+@Composable
+internal fun BackupScreen(vm: WorkshopViewModel, ui: Ui) {
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let { uri -> vm.backup(uri,false) }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let { uri -> vm.backup(uri,true) }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.navigate(Screen.SETTINGS) }, enabled = !ui.busy) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
+            }
+            Text("历史备份", style = MaterialTheme.typography.headlineSmall)
+        }
+        SettingsBlock {
+            SettingsHeading(Icons.Default.FileUpload, "导出历史", "保存全部历史、修改版本和收藏，不含密钥")
+            Text("导出的 JSON 文件为明文，请妥善保管。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FilledTonalButton(onClick = { export.launch("提示词工坊-历史.json") },
+                enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) { Text("导出") }
+        }
+        SettingsBlock {
+            SettingsHeading(Icons.Default.FileDownload, "导入历史", "从 JSON 备份中追加记录")
+            Text("不会覆盖已有记录。重复导入会生成副本。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FilledTonalButton(onClick = { importer.launch(arrayOf("application/json","text/plain")) },
+                enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) { Text("导入") }
+        }
+        if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Feedback(vm,ui)
+        Spacer(Modifier.height(90.dp))
     }
 }

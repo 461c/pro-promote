@@ -117,6 +117,20 @@ internal fun Feedback(vm: WorkshopViewModel, ui: Ui) {
     if (ui.cancellable) {
         val preview by vm.preview.collectAsStateWithLifecycle()
         if (preview.isNotBlank()) Text(preview, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = vm::cancel) { Text("停止请求") }
+        if (ui.task == Task.CONNECT) StopButton(vm)
+    }
+}
+
+@Composable
+internal fun StopButton(vm: WorkshopViewModel) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(onClick = vm::cancel, modifier = Modifier.size(56.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
+            Icon(Icons.Default.Stop, "中止", modifier = Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("中止", style = MaterialTheme.typography.labelMedium)
     }
 }
